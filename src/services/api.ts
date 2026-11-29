@@ -116,15 +116,71 @@ function safeCacheDbData(data: any) {
   }
 }
 
-// 1. Fetch DB Data (Works on local server, Cloud Run, and GitHub Pages via Firebase direct)
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 4500): Promise<Response> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+export function hasPendingOfflineSync(): boolean {
+  try {
+    return localStorage.getItem('kareem_pending_offline_sync') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function updatePendingOfflineSyncFlag(pending: boolean): void {
+  try {
+    if (pending) {
+      localStorage.setItem('kareem_pending_offline_sync', '1');
+    } else {
+      localStorage.removeItem('kareem_pending_offline_sync');
+    }
+    window.dispatchEvent(new CustomEvent('kareem-pending-sync-changed', { detail: pending }));
+  } catch {}
+}
+
+export function getCachedDbData(): any {
+  try {
+    const local = localStorage.getItem('kareem_db_cache');
+    if (local) return JSON.parse(local);
+  } catch {}
+  return null;
+}
+
+// 1. Fetch DB Data (Offline-first safe: flushes queued offline edits before remote fetch when back online)
 export async function fetchDbData(): Promise<any> {
+  const cached = getCachedDbData();
+
+  if (isBrowserOffline()) {
+    return cached;
+  }
+
+  // If changes were saved offline earlier, push them first so older server data does not overwrite local edits
+  if (hasPendingOfflineSync() && cached) {
+    const flushed = await saveDbData(cached);
+    if (flushed) {
+      return cached;
+    }
+  }
+
   // Try server endpoint first
   try {
-    const res = await fetch('/api/db/sync');
+    const res = await fetchWithTimeout('/api/db/sync', {}, 4500);
     if (res.ok) {
       const json = await res.json();
       if (json && json.data) {
         safeCacheDbData(json.data);
+        updatePendingOfflineSyncFlag(false);
         return json.data;
       }
     }
@@ -134,12 +190,13 @@ export async function fetchDbData(): Promise<any> {
 
   // Direct client-side Firebase RTDB fallback (for GitHub Pages and static preview)
   try {
-    const res = await fetch(`${FIREBASE_RTDB_URL}.json`);
+    const res = await fetchWithTimeout(`${FIREBASE_RTDB_URL}.json`, {}, 5000);
     if (res.ok) {
       const fbData = await res.json();
       if (fbData) {
         const sanitized = sanitizeFirebaseData(fbData);
         safeCacheDbData(sanitized);
+        updatePendingOfflineSyncFlag(false);
         return sanitized;
       }
     }
@@ -147,16 +204,10 @@ export async function fetchDbData(): Promise<any> {
     // Continue to local storage
   }
 
-  // Local storage fallback
-  try {
-    const local = localStorage.getItem('kareem_db_cache');
-    if (local) return JSON.parse(local);
-  } catch (err) {}
-
-  return null;
+  return cached;
 }
 
-// 2. Save DB Data (Saves to server, direct Firebase RTDB, and LocalStorage)
+// 2. Save DB Data (Always saves locally immediately; marks pending sync if offline or unreachable)
 export async function saveDbData(data: {
   sessions?: Session[];
   exemptions?: Exemption[];
@@ -172,19 +223,31 @@ export async function saveDbData(data: {
   customAiInstructions?: string;
   displayTimeMode?: string;
 }): Promise<boolean> {
-  // Always update local cache safely (falling back to stripped heavy images if QuotaExceeded)
+  // Always update local cache safely first
   safeCacheDbData(data);
+
+  if (isBrowserOffline()) {
+    updatePendingOfflineSyncFlag(true);
+    return false;
+  }
 
   let ok = false;
 
   // 1. Try primary server endpoint (server persists locally & syncs cleanly to Firebase RTDB)
   try {
-    const res = await fetch('/api/db/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data, clientTimestamp: Date.now() })
-    });
-    if (res.ok) return true;
+    const res = await fetchWithTimeout(
+      '/api/db/sync',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data, clientTimestamp: Date.now() })
+      },
+      5000
+    );
+    if (res.ok) {
+      updatePendingOfflineSyncFlag(false);
+      return true;
+    }
   } catch (err) {}
 
   // 2. Direct client-side Firebase fallback (used on static GitHub Pages / when server is unavailable)
@@ -205,23 +268,24 @@ export async function saveDbData(data: {
     });
 
     const results = await Promise.allSettled([
-      fetch(`${FIREBASE_RTDB_URL}/exams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(examsObj) }),
-      fetch(`${FIREBASE_RTDB_URL}/weeklyTasks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.weeklyTasks)) }),
-      fetch(`${FIREBASE_RTDB_URL}/completedTaskIds.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.completedTaskIds)) }),
-      fetch(`${FIREBASE_RTDB_URL}/lectures.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.lectures)) }),
-      fetch(`${FIREBASE_RTDB_URL}/sessions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sessionsObj) }),
-      fetch(`${FIREBASE_RTDB_URL}/exemptions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(exemptionsObj) }),
-      fetch(`${FIREBASE_RTDB_URL}/subjects.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.subjects)) }),
-      ...(data.archivedWeeks ? [fetch(`${FIREBASE_RTDB_URL}/archivedWeeks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.archivedWeeks)) })] : []),
-      ...(data.activeWeekStartKey ? [fetch(`${FIREBASE_RTDB_URL}/activeWeekStartKey.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.activeWeekStartKey) })] : []),
-      ...(data.officialExams !== undefined ? [fetch(`${FIREBASE_RTDB_URL}/officialExams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.officialExams)) })] : []),
-      ...(data.changelog !== undefined ? [fetch(`${FIREBASE_RTDB_URL}/changelog.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.changelog).slice(0, 400)) })] : []),
-      fetch(`${FIREBASE_RTDB_URL}/customAiInstructions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.customAiInstructions || '') }),
-      fetch(`${FIREBASE_RTDB_URL}/lastUpdated.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now()) })
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/exams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(examsObj) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/weeklyTasks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.weeklyTasks)) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/completedTaskIds.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.completedTaskIds)) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/lectures.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.lectures)) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/sessions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sessionsObj) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/exemptions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(exemptionsObj) }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/subjects.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.subjects)) }, 6000),
+      ...(data.archivedWeeks ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/archivedWeeks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.archivedWeeks)) }, 6000)] : []),
+      ...(data.activeWeekStartKey ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/activeWeekStartKey.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.activeWeekStartKey) }, 6000)] : []),
+      ...(data.officialExams !== undefined ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/officialExams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.officialExams)) }, 6000)] : []),
+      ...(data.changelog !== undefined ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/changelog.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.changelog).slice(0, 400)) }, 6000)] : []),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/customAiInstructions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.customAiInstructions || '') }, 6000),
+      fetchWithTimeout(`${FIREBASE_RTDB_URL}/lastUpdated.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now()) }, 6000)
     ]);
     if (results.some(r => r.status === 'fulfilled' && r.value.ok)) ok = true;
   } catch (err) {}
 
+  updatePendingOfflineSyncFlag(!ok);
   return ok;
 }
 
@@ -260,26 +324,32 @@ export async function triggerFullBackupExport(fallbackData: any): Promise<{
   const stamp = formatLocalStamp();
   const defaultFilename = `kareem_full_backup_${stamp}.json`;
 
-  try {
-    // Save latest state to server DB first so export contains all recent client edits
-    if (fallbackData && typeof fallbackData === 'object') {
-      await fetch('/api/db/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: fallbackData, clientTimestamp: Date.now() })
-      }).catch(() => {});
-    }
+  if (!isBrowserOffline()) {
+    try {
+      // Save latest state to server DB first so export contains all recent client edits
+      if (fallbackData && typeof fallbackData === 'object') {
+        await fetchWithTimeout(
+          '/api/db/sync',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: fallbackData, clientTimestamp: Date.now() })
+          },
+          4000
+        ).catch(() => {});
+      }
 
-    const res = await fetch('/api/db/export');
-    if (res.ok) {
-      const disp = res.headers.get('content-disposition') || '';
-      const fnMatch = disp.match(/filename="?([^";]+)"?/i);
-      const filename = fnMatch ? fnMatch[1] : defaultFilename;
-      const blob = await res.blob();
-      downloadBlobFile(blob, filename);
-      return { ok: true, filename, method: 'server' };
-    }
-  } catch {}
+      const res = await fetchWithTimeout('/api/db/export', {}, 4500);
+      if (res.ok) {
+        const disp = res.headers.get('content-disposition') || '';
+        const fnMatch = disp.match(/filename="?([^";]+)"?/i);
+        const filename = fnMatch ? fnMatch[1] : defaultFilename;
+        const blob = await res.blob();
+        downloadBlobFile(blob, filename);
+        return { ok: true, filename, method: 'server' };
+      }
+    } catch {}
+  }
 
   try {
     const payload = {
@@ -354,36 +424,37 @@ export async function saveCloudBackupSnapshot(snapshotData: any): Promise<{
   }
 }
 
-// 3. Active Session Sync (Immediately saves running session to Firebase + LocalStorage)
+// 3. Active Session Sync (Immediately saves locally & syncs when online)
 export async function saveActiveSession(active: ActiveSessionRecord | null): Promise<void> {
   if (active) {
     try {
       localStorage.setItem('kareem_active_session', JSON.stringify(active));
     } catch (e) {}
 
+    if (isBrowserOffline()) return;
+
     // Send to local server
-    fetch('/api/db/active-session', {
+    fetchWithTimeout('/api/db/active-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(active)
-    }).catch(() => {});
+    }, 3000).catch(() => {});
 
     // Send directly to Firebase RTDB activeSession
-    fetch(`${FIREBASE_RTDB_URL}/activeSession.json`, {
+    fetchWithTimeout(`${FIREBASE_RTDB_URL}/activeSession.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(active)
-    }).catch(() => {});
+    }, 3500).catch(() => {});
   } else {
     try {
       localStorage.removeItem('kareem_active_session');
     } catch (e) {}
 
-    // Clear from local server
-    fetch('/api/db/active-session', { method: 'DELETE' }).catch(() => {});
+    if (isBrowserOffline()) return;
 
-    // Clear from Firebase RTDB
-    fetch(`${FIREBASE_RTDB_URL}/activeSession.json`, { method: 'DELETE' }).catch(() => {});
+    fetchWithTimeout('/api/db/active-session', { method: 'DELETE' }, 3000).catch(() => {});
+    fetchWithTimeout(`${FIREBASE_RTDB_URL}/activeSession.json`, { method: 'DELETE' }, 3500).catch(() => {});
   }
 }
 
@@ -397,9 +468,11 @@ export async function fetchActiveSession(): Promise<ActiveSessionRecord | null> 
     }
   } catch (e) {}
 
+  if (isBrowserOffline()) return null;
+
   // 2. Local server
   try {
-    const res = await fetch('/api/db/active-session');
+    const res = await fetchWithTimeout('/api/db/active-session', {}, 3500);
     if (res.ok) {
       const data = await res.json();
       if (data && data.activeSession && data.activeSession.startTime) {
@@ -410,7 +483,7 @@ export async function fetchActiveSession(): Promise<ActiveSessionRecord | null> 
 
   // 3. Firebase RTDB
   try {
-    const res = await fetch(`${FIREBASE_RTDB_URL}/activeSession.json`);
+    const res = await fetchWithTimeout(`${FIREBASE_RTDB_URL}/activeSession.json`, {}, 4000);
     if (res.ok) {
       const data = await res.json();
       if (data && data.startTime) return data;
@@ -557,74 +630,78 @@ export function generateRealSupervisorAnswer(userMessage: string, context: any):
 }
 
 export async function callAiChat(message: string, context: any, customInstructions?: string): Promise<string> {
-  // 1. Try server endpoint
-  try {
-    const res = await fetch('/api/ai/chat', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, context, customInstructions })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.reply) return data.reply;
-    }
-  } catch (err) {}
+  if (!isBrowserOffline()) {
+    try {
+      const res = await fetchWithTimeout('/api/ai/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, context, customInstructions })
+      }, 7500);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.reply) return data.reply;
+      }
+    } catch (err) {}
+  }
 
-  // 2. Real Live Academic Supervisor Engine
   return generateRealSupervisorAnswer(message, context);
 }
 
 export async function callAiMonitor(studyInput: LiveStudyInput, customInstructions?: string, forceFresh = true): Promise<string> {
   const snap = computeLiveStudySnapshot(studyInput);
-  try {
-    const res = await fetch('/api/ai/monitor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        studyData: {
-          snapshot: snap,
-          raw: {
-            sessionsCount: studyInput.sessions?.length || 0,
-            examsCount: studyInput.exams?.length || 0,
-            lecturesCount: studyInput.lectures?.length || 0,
-            tasksCount: studyInput.weeklyTasks?.length || 0
-          }
-        },
-        customInstructions,
-        forceFresh
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.analysis) return data.analysis;
-    }
-  } catch (err) {}
+  if (!isBrowserOffline()) {
+    try {
+      const res = await fetchWithTimeout('/api/ai/monitor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studyData: {
+            snapshot: snap,
+            raw: {
+              sessionsCount: studyInput.sessions?.length || 0,
+              examsCount: studyInput.exams?.length || 0,
+              lecturesCount: studyInput.lectures?.length || 0,
+              tasksCount: studyInput.weeklyTasks?.length || 0
+            }
+          },
+          customInstructions,
+          forceFresh
+        })
+      }, 8000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.analysis) return data.analysis;
+      }
+    } catch (err) {}
+  }
 
   return buildComprehensiveReport(snap);
 }
 
 export async function callAiInterrogate(studyInput: LiveStudyInput, customInstructions?: string): Promise<string> {
   const snap = computeLiveStudySnapshot(studyInput);
-  try {
-    const res = await fetch('/api/ai/interrogate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        backlogData: {
-          snapshot: snap,
-          undonePlatformLectures: snap.undonePlatformLectures.map((l) => ({ title: l.title, subjId: l.subjId, code: l.code })),
-          undoneCenterLectures: snap.undoneCenterLectures.map((l) => ({ title: l.title, subjId: l.subjId, code: l.code })),
-          pendingTasks: snap.allPendingTasks.map((t) => ({ text: t.text, dayId: t.dayId, subjId: t.subjId, priority: t.priority })),
-          lowExams: snap.examsBelow95.map((e) => ({ topic: e.topic, subjId: e.subjId, score: e.score, total: e.total, pct: getExamPct(e), notes: e.notes }))
-        },
-        customInstructions
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.interrogation) return data.interrogation;
-    }
-  } catch (err) {}
+  if (!isBrowserOffline()) {
+    try {
+      const res = await fetchWithTimeout('/api/ai/interrogate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          backlogData: {
+            snapshot: snap,
+            undonePlatformLectures: snap.undonePlatformLectures.map((l) => ({ title: l.title, subjId: l.subjId, code: l.code })),
+            undoneCenterLectures: snap.undoneCenterLectures.map((l) => ({ title: l.title, subjId: l.subjId, code: l.code })),
+            pendingTasks: snap.allPendingTasks.map((t) => ({ text: t.text, dayId: t.dayId, subjId: t.subjId, priority: t.priority })),
+            lowExams: snap.examsBelow95.map((e) => ({ topic: e.topic, subjId: e.subjId, score: e.score, total: e.total, pct: getExamPct(e), notes: e.notes }))
+          },
+          customInstructions
+        })
+      }, 8000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.interrogation) return data.interrogation;
+      }
+    } catch (err) {}
+  }
 
   return buildBacklogInterrogationReport(snap);
 }
@@ -649,58 +726,62 @@ export async function callAiExamReaction(
   });
   const subjHours = (subjMins / 60).toFixed(1);
 
-  try {
-    const lightExam = { ...exam, certificateImage: undefined, subjName };
-    const sameSubjHistory = allExams
-      .filter((e) => e.subjId === exam.subjId && e.id !== exam.id)
-      .slice(0, 5)
-      .map((e) => ({ topic: e.topic, score: e.score, total: e.total, pct: getExamPct(e), date: e.date }));
+  if (!isBrowserOffline()) {
+    try {
+      const lightExam = { ...exam, certificateImage: undefined, subjName };
+      const sameSubjHistory = allExams
+        .filter((e) => e.subjId === exam.subjId && e.id !== exam.id)
+        .slice(0, 5)
+        .map((e) => ({ topic: e.topic, score: e.score, total: e.total, pct: getExamPct(e), date: e.date }));
 
-    const res = await fetch('/api/ai/exam-reaction', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        exam: lightExam,
-        sameSubjHistory,
-        subjStudyHours: subjHours,
-        allExamsCount: allExams.length,
-        customInstructions
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.reaction) return { reaction: data.reaction, pct: data.pct };
-    }
-  } catch (err) {}
+      const res = await fetchWithTimeout('/api/ai/exam-reaction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exam: lightExam,
+          sameSubjHistory,
+          subjStudyHours: subjHours,
+          allExamsCount: allExams.length,
+          customInstructions
+        })
+      }, 8000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.reaction) return { reaction: data.reaction, pct: data.pct };
+      }
+    } catch (err) {}
+  }
 
   return buildDynamicExamReaction(exam, allExams, subjName, subjHours);
 }
 
 export async function callAiExamAudit(studyInput: LiveStudyInput, customInstructions?: string): Promise<string> {
   const snap = computeLiveStudySnapshot(studyInput);
-  try {
-    const lightExams = (studyInput.exams || []).map((e) => ({ ...e, certificateImage: undefined }));
-    const res = await fetch('/api/ai/exam-audit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        exams: lightExams,
-        subjectExams: snap.subjectExams,
-        subjectStudies: snap.subjectStudies.map((s) => ({
-          subjId: s.subjId,
-          subjName: s.subjName,
-          totalHours: s.totalHours,
-          pendingLecturesCount: s.pendingLecturesCount
-        })),
-        snapshot: snap,
-        customInstructions
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.diagnostic) return data.diagnostic;
-    }
-  } catch (err) {}
+  if (!isBrowserOffline()) {
+    try {
+      const lightExams = (studyInput.exams || []).map((e) => ({ ...e, certificateImage: undefined }));
+      const res = await fetchWithTimeout('/api/ai/exam-audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exams: lightExams,
+          subjectExams: snap.subjectExams,
+          subjectStudies: snap.subjectStudies.map((s) => ({
+            subjId: s.subjId,
+            subjName: s.subjName,
+            totalHours: s.totalHours,
+            pendingLecturesCount: s.pendingLecturesCount
+          })),
+          snapshot: snap,
+          customInstructions
+        })
+      }, 8000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.diagnostic) return data.diagnostic;
+      }
+    } catch (err) {}
+  }
 
   return buildExamsDiagnosticReport(snap);
 }
@@ -713,41 +794,62 @@ export async function callAiSchedule(params: {
   customInstructions?: string;
 }): Promise<string> {
   const snap = computeLiveStudySnapshot(params.studyInput);
-  try {
-    const res = await fetch('/api/ai/schedule', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        availableHours: params.availableHours,
-        bedtime: params.bedtime,
-        focusLevel: params.focusLevel,
-        snapshot: snap,
-        customInstructions: params.customInstructions
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.schedule) return data.schedule;
-    }
-  } catch (err) {}
+  if (!isBrowserOffline()) {
+    try {
+      const res = await fetchWithTimeout('/api/ai/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          availableHours: params.availableHours,
+          bedtime: params.bedtime,
+          focusLevel: params.focusLevel,
+          snapshot: snap,
+          customInstructions: params.customInstructions
+        })
+      }, 8000);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.schedule) return data.schedule;
+      }
+    } catch (err) {}
+  }
 
   return buildDynamicTimeBlockSchedule(snap, params.availableHours, params.bedtime, params.focusLevel);
 }
 
+const OFFLINE_DEFAULT_QUOTES = [
+  'يا دكتور كريم، حلم كلية الطب وأوائل الجمهورية بيتصنع في الساعات الصعبة دي.',
+  'مجموع تانية ثانوي مدمج مع تالتة، مفيش ثانية مسموح بتضييعها.',
+  'استعن بالله ولا تعجز، البداية الصعبة تصنع النهاية العظيمة.',
+  'الـ 95% هي الحد الأدنى، ومستهدفنا الدائم الـ 100%!',
+  'كل مسألة بتحلها في شيت عبد المعبود وصلاح بتثبت مكانك بين أوائل الجمهورية.'
+];
+
 export async function fetchQuotes(): Promise<string[]> {
+  let cachedQuotes: string[] | null = null;
   try {
-    let res = await fetch('./motivation.json');
-    if (!res.ok) res = await fetch('./تحفيز.json');
+    const raw = localStorage.getItem('kareem_quotes_cache');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) cachedQuotes = parsed;
+    }
+  } catch {}
+
+  if (isBrowserOffline() && cachedQuotes) {
+    return cachedQuotes;
+  }
+
+  try {
+    let res = await fetchWithTimeout('./motivation.json', {}, 3000);
+    if (!res.ok) res = await fetchWithTimeout('./تحفيز.json', {}, 3000);
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) return data;
+      if (Array.isArray(data) && data.length > 0) {
+        try { localStorage.setItem('kareem_quotes_cache', JSON.stringify(data)); } catch {}
+        return data;
+      }
     }
   } catch (err) {}
-  return [
-    'يا دكتور كريم، حلم كلية الطب وأوائل الجمهورية بيتصنع في الساعات الصعبة دي.',
-    'مجموع تانية ثانوي مدمج مع تالتة، مفيش ثانية مسموح بتضييعها.',
-    'استعن بالله ولا تعجز، البداية الصعبة تصنع النهاية العظيمة.',
-    'الـ 95% هي الحد الأدنى، ومستهدفنا الدائم الـ 100%!',
-    'كل مسألة بتحلها في شيت عبد المعبود وصلاح بتثبت مكانك بين أوائل الجمهورية.'
-  ];
+
+  return cachedQuotes || OFFLINE_DEFAULT_QUOTES;
 }

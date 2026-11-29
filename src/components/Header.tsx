@@ -9,7 +9,8 @@ import {
   Palette,
   FileDown,
   CloudUpload,
-  Bell
+  Bell,
+  WifiOff
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -33,6 +34,9 @@ interface HeaderProps {
   onExportBackup?: () => Promise<void> | void;
   onSaveCloudBackup?: () => Promise<void> | void;
   isBackingUp?: boolean;
+  isOnline?: boolean;
+  hasPendingSync?: boolean;
+  isInstalled?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -51,7 +55,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenNotifications,
   onExportBackup,
   onSaveCloudBackup,
-  isBackingUp = false
+  isBackingUp = false,
+  isOnline = true,
+  hasPendingSync = false,
+  isInstalled = false
 }) => {
   const allHours = Math.floor(allTimeMinutes / 60);
   const allMins = Math.round(allTimeMinutes % 60);
@@ -116,7 +123,11 @@ export const Header: React.FC<HeaderProps> = ({
               id="cloudStatusIndicator"
               className="sync-badge-btn"
               onClick={onTriggerManualSync}
-              title="اضغط للمزامنة الفورية مع قاعدة البيانات السحابية"
+              title={
+                !isOnline
+                  ? 'وضع عدم الاتصال: بياناتك محفوظة محلياً وستتزامن تلقائياً عند عودة النت'
+                  : 'اضغط للمزامنة الفورية مع قاعدة البيانات السحابية'
+              }
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -124,15 +135,47 @@ export const Header: React.FC<HeaderProps> = ({
                 fontSize: 11,
                 padding: '3px 10px',
                 borderRadius: 20,
-                background: isSyncing ? 'rgba(245, 158, 11, 0.12)' : 'rgba(16, 185, 129, 0.12)',
-                color: isSyncing ? '#f59e0b' : '#10b981',
+                background: !isOnline
+                  ? 'rgba(245, 158, 11, 0.14)'
+                  : isSyncing
+                  ? 'rgba(245, 158, 11, 0.12)'
+                  : hasPendingSync
+                  ? 'rgba(56, 189, 248, 0.14)'
+                  : 'rgba(16, 185, 129, 0.12)',
+                color: !isOnline
+                  ? '#fbbf24'
+                  : isSyncing
+                  ? '#f59e0b'
+                  : hasPendingSync
+                  ? '#38bdf8'
+                  : '#10b981',
                 fontWeight: 700,
-                border: `1px solid ${isSyncing ? 'rgba(245, 158, 11, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`,
+                border: `1px solid ${
+                  !isOnline
+                    ? 'rgba(245, 158, 11, 0.35)'
+                    : isSyncing
+                    ? 'rgba(245, 158, 11, 0.3)'
+                    : hasPendingSync
+                    ? 'rgba(56, 189, 248, 0.35)'
+                    : 'rgba(16, 185, 129, 0.3)'
+                }`,
                 cursor: 'pointer'
               }}
             >
-              <RotateCw size={11} className={isSyncing ? 'animate-spin' : ''} />
-              <span>{isSyncing ? 'جاري المزامنة...' : 'متصل بالسحابة'}</span>
+              {!isOnline ? (
+                <WifiOff size={11} />
+              ) : (
+                <RotateCw size={11} className={isSyncing ? 'animate-spin' : ''} />
+              )}
+              <span>
+                {!isOnline
+                  ? 'بدون نت (محفوظ محلياً)'
+                  : isSyncing
+                  ? 'جاري المزامنة...'
+                  : hasPendingSync
+                  ? 'بانتظار المزامنة'
+                  : 'متصل بالسحابة'}
+              </span>
             </button>
             <span
               id="syncHourlyTimerBadge"
@@ -194,17 +237,19 @@ export const Header: React.FC<HeaderProps> = ({
           <span>استدعاء طارئ</span>
         </button>
 
-        {/* PWA Install Button for Chrome / Mobile */}
-        <button
-          id="pwaInstallHeaderBtn"
-          className="btn btn-sm"
-          onClick={onInstallPwa}
-          title="تثبيت التطبيق على الكمبيوتر أو الموبايل للعمل بدون نت"
-          style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-main)' }}
-        >
-          <Download size={13} style={{ color: 'var(--accent-primary)' }} />
-          <span>تثبيت التطبيق</span>
-        </button>
+        {/* PWA Install Button (hidden automatically once installed in standalone mode) */}
+        {!isInstalled && (
+          <button
+            id="pwaInstallHeaderBtn"
+            className="btn btn-sm"
+            onClick={onInstallPwa}
+            title="تثبيت التطبيق على الكمبيوتر أو الموبايل للعمل بدون نت"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-main)' }}
+          >
+            <Download size={13} style={{ color: 'var(--accent-primary)' }} />
+            <span>تثبيت التطبيق</span>
+          </button>
+        )}
 
         {/* Export Backup JSON Button (Full DB Download) */}
         <button
