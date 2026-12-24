@@ -499,6 +499,26 @@ export function autoSortLecturesByCode(lectures: Lecture[], onlyTrackId?: string
  * CRITICAL RULE: NEVER silently pushes any task to `dayId: 'backlog'`!
  * Existing `'backlog'` items remain in `'backlog'` unless user explicitly restores/deletes them.
  */
+/**
+ * وقت بداية المهمة بالدقايق لو المهمة ليها وقت حقيقي مكتوب (زي "16:00–18:00").
+ * بيرجع null لو مفيش وقت مفهوم — وساعتها المهمة بتتعامل زي الأول بالظبط.
+ */
+function parseTaskStartMinutes(t: WeeklyTask): number | null {
+  const raw = String(t?.time || '').trim();
+  if (!raw) return null;
+  const m = raw.match(/(\d{1,2})\s*[:.]\s*(\d{2})/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  if (!Number.isFinite(h) || !Number.isFinite(min) || min > 59) return null;
+  // "4:00 مساءً" / "1:00 ظهراً" — نفس اللي مكتوب في حصص السناتر
+  if (/مساء|مساءً|\bم\b/.test(raw) && h < 12) h += 12;
+  else if (/ظهر/.test(raw) && h < 12) h += 12;
+  else if (/صباح|\bص\b/.test(raw) && h === 12) h = 0;
+  if (h > 23) return null;
+  return h * 60 + min;
+}
+
 export function normalizeDaySlots(tasks: WeeklyTask[], fallbackWeekStartKey?: string): WeeklyTask[] {
   const dayIds = new Set(ORDERED_WEEK_DAYS.map((d) => d.id));
   const defaultWeek = fallbackWeekStartKey || getWeekStartSaturdayKey();
@@ -528,10 +548,69 @@ export function normalizeDaySlots(tasks: WeeklyTask[], fallbackWeekStartKey?: st
   groupedByWeekDay.forEach((dayList) => {
     const grid: Array<WeeklyTask | null> = new Array(MAX_DAILY_SLOTS).fill(null);
     const extraOverflow: WeeklyTask[] = [];
+    const remainingBeyondCap: WeeklyTask[] = [];
 
-    // Pass 1: preserve explicit valid slots (0..14)
+    // Pass 0: المهام اللي ليها وقت حقيقي (حصص السنتر وأي مهمة موقوتة) بتاخد مكانها الأول،
+    // مرتبة بوقتها، وبعد كده مفيش مهمة تانية تقدر تزيحها من خانتها.
+    const lockedSlots = new Set<number>();
+    const timedTasks: WeeklyTask[] = [];
+    const untimedTasks: WeeklyTask[] = [];
     dayList.forEach((t) => {
-      if (typeof t.slotIndex === 'number' && t.slotIndex >= 0 && t.slotIndex < MAX_DAILY_SLOTS) {
+      // بس حصة السنتر (أو أي حصة ثابتة priority=class) هي اللي وقتها حقيقي وثابت.
+      // باقي المهام وقتها نص وصفي (زي "السبت والثلاثاء (الساعة 4:00 مساءً - سنتر)")
+      // فلو اتقرا كوقت هيولّد حركة عشوائية — عشان كده بتتعامل زي الأول بالظبط.
+      if (t.category === 'center' || t.priority === 'class') timedTasks.push({ ...t });
+      else untimedTasks.push({ ...t });
+    });
+
+    if (timedTasks.length > 0) {
+      const timeOf = (t: WeeklyTask) => {
+        const m = parseTaskStartMinutes(t);
+        return m === null ? Number.MAX_SAFE_INTEGER : m;
+      };
+      timedTasks.sort((a, b) => timeOf(a) - timeOf(b) || String(a.id).localeCompare(String(b.id)));
+      let lastPlaced = -1;
+      timedTasks.forEach((t) => {
+        // خانتها الحالية لو فاضية — وإلا أول خانة فاضية بعد آخر خانة اتاخدت
+        const preferred =
+          typeof t.slotIndex === 'number' && t.slotIndex >= 0 && t.slotIndex < MAX_DAILY_SLOTS ? t.slotIndex : null;
+        let target: number | null = null;
+        if (preferred !== null && grid[preferred] === null) {
+          target = preferred;
+        } else {
+          for (let s = Math.max(lastPlaced + 1, 0); s < MAX_DAILY_SLOTS; s++) {
+            if (grid[s] === null) {
+              target = s;
+              break;
+            }
+          }
+        }
+        if (target === null) {
+          for (let s = 0; s < MAX_DAILY_SLOTS; s++) {
+            if (grid[s] === null) {
+              target = s;
+              break;
+            }
+          }
+        }
+        if (target === null) {
+          remainingBeyondCap.push({ ...t });
+          return;
+        }
+        grid[target] = { ...t, slotIndex: target };
+        lockedSlots.add(target);
+        lastPlaced = target;
+      });
+    }
+
+    // Pass 1: preserve explicit valid slots (0..14) — بس مش على حساب مهمة موقوتة
+    untimedTasks.forEach((t) => {
+      if (
+        typeof t.slotIndex === 'number' &&
+        t.slotIndex >= 0 &&
+        t.slotIndex < MAX_DAILY_SLOTS &&
+        !lockedSlots.has(t.slotIndex)
+      ) {
         const existing = grid[t.slotIndex];
         if (existing === null) {
           grid[t.slotIndex] = { ...t };
@@ -553,7 +632,6 @@ export function normalizeDaySlots(tasks: WeeklyTask[], fallbackWeekStartKey?: st
     });
 
     // Pass 2: place remaining tasks into open slots (user tasks prefer slot 9 or 10..14; auto tasks prefer 0..8 then 10..14)
-    const remainingBeyondCap: WeeklyTask[] = [];
     extraOverflow.forEach((t) => {
       let placed = false;
       const preferUserSlot = Boolean(t.slotIndex === 9 || t.isUserAdded || t.category === 'manual');
