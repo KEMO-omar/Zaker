@@ -417,42 +417,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8 }}>
+        <div className="week-chart" role="img" aria-label="توزيع ساعات الأسبوع يوماً بيوم">
           {weekDays.map((wd, idx) => {
             const isTodayDay = idx === diffToSaturday;
-            const h = (wd.mins / 60).toFixed(1);
-            const fillPct = Math.min(Math.round((wd.mins / 360) * 100), 100);
+            const hours = wd.mins / 60;
+            const goal = 6;
+            const barPct = Math.max(Math.min((hours / goal) * 100, 100), hours > 0 ? 6 : 0);
+            const metGoal = hours >= goal;
 
             return (
-              <div
-                key={wd.id}
-                style={{
-                  background: isTodayDay ? 'rgba(16, 185, 129, 0.08)' : 'var(--bg-elevated)',
-                  border: isTodayDay ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-sm)',
-                  padding: '10px 8px',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6
-                }}
-              >
-                <div style={{ fontSize: 12, fontWeight: isTodayDay ? 800 : 600, color: isTodayDay ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
-                  {wd.name} {isTodayDay && '(اليوم)'}
-                </div>
-                <div className="tabular" style={{ fontSize: 16, fontWeight: 800, color: wd.mins > 0 ? 'var(--text-main)' : 'var(--text-muted)' }}>
-                  {h}h
-                </div>
-                <div style={{ height: 4, background: 'var(--border-subtle)', borderRadius: 2, overflow: 'hidden' }}>
+              <div key={wd.id} className={`week-chart-col${isTodayDay ? ' is-today' : ''}`}>
+                <div className="week-chart-hours tabular">{hours > 0 ? hours.toFixed(1) : '—'}</div>
+                <div className="week-chart-track">
                   <div
-                    style={{
-                      height: '100%',
-                      width: `${fillPct}%`,
-                      background: isTodayDay ? 'var(--accent-primary)' : 'var(--accent-secondary)',
-                      borderRadius: 2
-                    }}
+                    className={`week-chart-fill${metGoal ? ' met' : ''}`}
+                    style={{ height: `${barPct}%` }}
+                    title={`${wd.name}: ${hours.toFixed(1)} ساعة`}
                   />
                 </div>
+                <div className="week-chart-day">{wd.short || wd.name}</div>
               </div>
             );
           })}
