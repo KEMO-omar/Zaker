@@ -119,6 +119,9 @@ export const App: React.FC = () => {
       const params = new URLSearchParams(window.location.search);
       if (params.get('view') === 'stats') return 'quickStatsView';
       if (params.get('view') === 'harvest') return 'harvestView';
+      const direct = params.get('view');
+      const tabs: ViewTab[] = ['dashView', 'aiSupervisorView', 'weeklyView', 'lecturesView', 'examsView', 'focusView', 'wastedView', 'logView', 'allTimeHeatmapView', 'quickStatsView', 'harvestView'];
+      if (direct && (tabs as string[]).includes(direct)) return direct as ViewTab;
     } catch {}
     return 'dashView';
   });

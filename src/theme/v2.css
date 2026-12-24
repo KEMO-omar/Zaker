@@ -563,3 +563,79 @@ html[data-mode] .kareem-directives-textarea {
 }
 .z-check { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--z-ink2); cursor: pointer; }
 .z-check input { accent-color: var(--z-brand); }
+
+/* ==========================================================
+   الطبقة المشتركة لكل الشاشات القديمة (مرحلة هـ — خطوة أولى)
+   نفس الكروت والعناوين والأزرار والحقول في الفاتح والغامق.
+   ========================================================== */
+html[data-mode] .view-panel { display: flex; flex-direction: column; gap: 12px; }
+
+html[data-mode] .card {
+  background: var(--z-card);
+  border: 1px solid var(--z-line);
+  border-radius: var(--z-r-m);
+  padding: 14px;
+  box-shadow: none;
+}
+html[data-mode] .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 0;
+  border: none;
+}
+html[data-mode] .card-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--z-ink);
+  letter-spacing: 0;
+}
+
+html[data-mode] .log-item {
+  background: var(--z-card);
+  border: 1px solid var(--z-line) !important;
+  border-radius: 12px;
+  padding: 11px 12px !important;
+}
+
+html[data-mode] .btn {
+  border-radius: var(--z-r-pill);
+  font-family: var(--z-font);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+html[data-mode] .btn-sm { font-size: 11.5px; padding: 6px 10px; }
+html[data-mode] .btn-primary {
+  background: var(--z-brand);
+  color: var(--z-brand-ink);
+  border-color: transparent;
+}
+
+html[data-mode] .input-field,
+html[data-mode] select,
+html[data-mode] textarea {
+  background: var(--z-card2);
+  border: 1px solid var(--z-line);
+  color: var(--z-ink);
+  border-radius: 10px;
+  font-family: var(--z-font);
+}
+
+html[data-mode] .stat-progress-bar { background: var(--z-grid); border-radius: 99px; }
+html[data-mode] .quote-card { background: var(--z-card2); border-color: var(--z-line); }
+
+html[data-mode] .modal-overlay {
+  background: color-mix(in srgb, var(--z-bg) 72%, transparent);
+  backdrop-filter: blur(8px);
+}
+html[data-mode] .modal-box {
+  background: var(--z-card);
+  border: 1px solid var(--z-line);
+  border-radius: var(--z-r-l);
+  color: var(--z-ink);
+  box-shadow: var(--z-glow);
+}
+html[data-mode] .modal-title { color: var(--z-ink); font-size: 14.5px; font-weight: 800; }
