@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { ZHero } from '../components/ZHero';
 import { Session, Subject } from '../types';
 import {
   Grid,
@@ -159,6 +160,18 @@ export const AllTimeMatrixView: React.FC<AllTimeMatrixViewProps> = ({
       return false;
     });
   }, [localSessions, selectedSubj]);
+
+  // إجماليات الرأس — من نفس الجلسات المحلية
+  const heroTotals = useMemo(() => {
+    let mins = 0;
+    const days = new Set<string>();
+    localSessions.forEach((s) => {
+      mins += s.minutes || 0;
+      const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
+      if (ts > 0) days.add(new Date(ts).toDateString());
+    });
+    return { hours: Math.round(mins / 60), days: days.size };
+  }, [localSessions]);
 
   // Compute All-Time Matrix spanning from earliest session to today
   const matrixData = useMemo(() => {
@@ -362,8 +375,16 @@ export const AllTimeMatrixView: React.FC<AllTimeMatrixViewProps> = ({
   };
 
   return (
-    <section className="view-panel active" style={{ maxWidth: 1200, margin: '0 auto' }}>
+    <section className="view-panel active z-dash" style={{ maxWidth: 1200, margin: '0 auto' }}>
       {/* 1. TOP HEADER & ON-DEMAND FIREBASE SYNC BAR */}
+      <ZHero
+        tag={`${heroTotals.days} يوم مسجل`}
+        when="محفوظ محلياً — الفايربيس بيتقرأ بس لما تطلب"
+        title="المصفوفة الكبرى لتاريخ المذاكرة الشاملة"
+        sub="سجل الاستمرارية التاريخي من أول يوم سجّلت فيه لحد النهاردة."
+        big={{ value: `${heroTotals.hours}h`, label: 'ساعات مذاكرة مسجلة' }}
+        side={{ value: `${heroTotals.days}`, label: 'يوم فيه مذاكرة' }}
+      />
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
           <div>
@@ -381,15 +402,6 @@ export const AllTimeMatrixView: React.FC<AllTimeMatrixViewProps> = ({
                 <Grid size={22} />
               </div>
               <div>
-                <h1 style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span>المصفوفة الكبرى لتاريخ المذاكرة الشاملة</span>
-                  <span style={{ fontSize: 12, padding: '3px 10px', borderRadius: 'var(--radius-full)', background: 'rgba(56, 189, 248, 0.15)', color: 'var(--accent-secondary)', fontWeight: 700 }}>
-                    كل الأيام المسجلة ⚡
-                  </span>
-                </h1>
-                <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-                  سجل الاستمرارية التاريخي الشامل لكريم عمر منذ بداية العام الدراسي وحتى اليوم (محفوظ محلياً ولا يستدعي الفايربيس إلا بطلبك).
-                </p>
               </div>
             </div>
           </div>

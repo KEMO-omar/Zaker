@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ZHero } from '../components/ZHero';
 import { Subject, Lecture } from '../types';
 import {
   LECTURE_TRACKS,
@@ -202,40 +203,19 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
   };
 
   return (
-    <section className="view-panel active">
+    <section className="view-panel active z-dash">
       {/* Header Banner */}
+      <ZHero
+        tag={`${doneCount} من ${total} مكتمل`}
+        tagColor={pct >= 50 ? 'var(--z-good)' : 'var(--z-warn)'}
+        when="نظام المسارات والترتيب المزدوج"
+        title="محاضرات المنصات والسناتر"
+        sub={`متراكم المنصات (صلاح وعبد المعبود): ${backlogSummary.lecturesTotalHours} ساعة في ${backlogSummary.pendingPlatformLecturesCount} محاضرة${backlogSummary.pendingCenterLecturesCount > 0 ? ` · سناتر متبقية: ${backlogSummary.pendingCenterLecturesCount} حصة` : ''}` + (backlogSummary.homeworkPagesTotal > 0 || backlogSummary.homeworkQuestionsTotal > 0 ? ` · الواجب المتراكم: ${backlogSummary.homeworkPagesTotal > 0 ? `${backlogSummary.homeworkPagesTotal} صفحة` : ''}${backlogSummary.homeworkPagesTotal > 0 && backlogSummary.homeworkQuestionsTotal > 0 ? ' + ' : ''}${backlogSummary.homeworkQuestionsTotal > 0 ? `${backlogSummary.homeworkQuestionsTotal} سؤال` : ''}` : '')}
+        big={{ value: `${pct}%`, label: 'نسبة إنجاز المحاضرات' }}
+        side={{ value: `${doneCount}/${total}`, label: 'محاضرة مكتملة' }}
+      />
       <div className="card" style={{ marginBottom: 16, padding: '18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: 10, margin: 0 }}>
-              <BookOpen size={20} style={{ color: 'var(--accent-primary)' }} />
-              <span>محاضرات المنصات والسناتر (نظام المسارات والترتيب المزدوج)</span>
-            </h2>
-            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.6, marginBottom: 0 }}>
-              <strong className="tabular" style={{ color: 'var(--accent-primary)' }}>{doneCount}</strong> من <strong className="tabular">{total}</strong> مكتمل (<span className="tabular">{pct}%</span>)
-              {' · '}
-              متراكم المنصات (صلاح وعبد المعبود): <strong className="tabular" style={{ color: 'var(--danger)' }}>{backlogSummary.lecturesTotalHours} ساعة</strong>{' '}
-              (<span className="tabular">{backlogSummary.pendingPlatformLecturesCount}</span> محاضرة منصة)
-              {backlogSummary.pendingCenterLecturesCount > 0 && (
-                <>
-                  {' · '}
-                  سناتر متبقية: <strong className="tabular" style={{ color: 'var(--text-main)' }}>{backlogSummary.pendingCenterLecturesCount}</strong> حصة (بدون وقت فيديو)
-                </>
-              )}
-              {(backlogSummary.homeworkPagesTotal > 0 || backlogSummary.homeworkQuestionsTotal > 0) && (
-                <>
-                  {' · '}
-                  الواجب المتراكم:{' '}
-                  <strong className="tabular" style={{ color: 'var(--accent-secondary)' }}>
-                    {backlogSummary.homeworkPagesTotal > 0 ? `${backlogSummary.homeworkPagesTotal} صفحة` : ''}
-                    {backlogSummary.homeworkPagesTotal > 0 && backlogSummary.homeworkQuestionsTotal > 0 ? ' + ' : ''}
-                    {backlogSummary.homeworkQuestionsTotal > 0 ? `${backlogSummary.homeworkQuestionsTotal} سؤال` : ''}
-                  </strong>
-                </>
-              )}
-            </p>
-          </div>
-
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {onReorderLectures && (
               <button
