@@ -198,11 +198,11 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
   signals.push({
     id: 'backlog',
     label: 'ضغط المتراكمات',
-    value: `${pendingLectures} محاضرة ناقصة + ${openTasks} مهمة مفتوحة`,
+    value: `${pendingLectures} محاضرة ناقصة + ${openTasks} مهمة (${openTasks - backlogSummary.backlogTasksCount} في الأسبوع و${backlogSummary.backlogTasksCount} في المتراكم)`,
     detail:
       pressure === 0
         ? 'مفيش متراكمات'
-        : `${pendingPlatform} منصة و${pendingCenter} سنتر ناقصين، و${openTasks} مهمة لسه مفتوحة في جدول الأسبوع`,
+        : `${pendingPlatform} منصة و${pendingCenter} سنتر ناقصين، و${openTasks - backlogSummary.backlogTasksCount} مهمة لسه مفتوحة في جدول الأسبوع`,
     points: Math.round(pressureRatio * 12),
     max: 12,
     tone: pressure === 0 ? 'good' : toneOf(pressureRatio)

@@ -595,7 +595,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <b className="tabular">{undoneLecturesCount} محاضرة ناقصة</b>
               <p>
                 <b className="tabular">{undonePlatformCount}</b> منصة ({backlogSummary.lecturesTotalHours} ساعة) ·{' '}
-                <b className="tabular">{undoneCenterCount}</b> سنتر · <b className="tabular">{pendingTasksCount}</b> مهمة مفتوحة في الجدول
+                <b className="tabular">{undoneCenterCount}</b> سنتر · <b className="tabular">{pendingTasksCount - backlogSummary.backlogTasksCount}</b> مهمة في جدول الأسبوع و<b className="tabular">{backlogSummary.backlogTasksCount}</b> في المتراكم
                 {hwPartsText ? <> · واجب: <b className="tabular">{hwPartsText}</b></> : null}
               </p>
             </div>
