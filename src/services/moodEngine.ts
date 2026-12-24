@@ -61,6 +61,8 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
   const diffToSaturday = (now.getDay() + 1) % 7;
   const startOfWeek = startOfToday - diffToSaturday * DAY;
   const startOfPrevWeek = startOfWeek - 7 * DAY;
+  // نفس المدة المنقضية من الأسبوع اللي فات — عشان المقارنة تبقى عادلة
+  const prevWeekWindowEnd = startOfPrevWeek + Math.max(nowMs - startOfWeek, 1);
   const todayId = WEEK_DAYS[diffToSaturday];
 
   // ---------- الوقت ----------
@@ -83,7 +85,7 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
     if (ts > 0) activeDays.add(dayKey(ts));
     if (ts >= startOfToday) todayMins += m;
     if (ts >= startOfWeek) weekMins += m;
-    else if (ts >= startOfPrevWeek) prevWeekMins += m;
+    else if (ts >= startOfPrevWeek && ts < prevWeekWindowEnd) prevWeekMins += m;
   });
 
   // ---------- السلسلة: نفس المصدر اللي كل الشاشات بتقرأ منه ----------
@@ -286,12 +288,12 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
     );
   } else if (metGoal) {
     speechParts.push(
-      `${sessionsWord(todaySessions)}${weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''}${todayTasks.length > 0 ? `، و${todayDone} من ${todayTasks.length} مهمة مقفولة` : ''}.`
+      `${sessionsWord(todaySessions)}${weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من نفس المدة من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''}${todayTasks.length > 0 ? `، و${todayDone} من ${todayTasks.length} مهمة مقفولة` : ''}.`
     );
   } else {
     speechParts.push(
       `${sessionsWord(todaySessions)}${todayTasks.length > 0 ? `، و${todayOpen} مهمة من ${todayTasks.length} لسه مفتوحة` : ''}${
-        weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''
+        weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من نفس المدة من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''
       }.`
     );
   }

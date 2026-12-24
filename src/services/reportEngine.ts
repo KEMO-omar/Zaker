@@ -944,6 +944,8 @@ export interface WeekComparison {
   thisWeekAvgPct: number | null;
   lastWeekAvgPct: number | null;
   avgDeltaPct: number | null;
+  /** عدد الأيام اللي عدت من الأسبوع الحالي — المقارنة بتتم على نفس العدد */
+  elapsedDays: number;
 }
 
 /** مقارنة الأسبوع الحالي بالأسبوع اللي فات — ساعات وجلسات ومتوسط درجات. */
@@ -958,8 +960,11 @@ export function computeWeekComparison(input: LiveStudyInput): WeekComparison {
   const tsOf = (s: Session) => s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
   const inRange = (t: number, a: number, b: number) => t >= a && t < b;
 
+  // مقارنة عادلة: نفس المدة المنقضية من الأسبوع، مش أسبوع كامل بيوم واحد.
+  const elapsedMs = Math.max(now - weekStart, 1);
+  const prevWindowEnd = lastWeekStart + elapsedMs;
   const thisWeek = sessions.filter((s) => inRange(tsOf(s), weekStart, now + 1));
-  const lastWeek = sessions.filter((s) => inRange(tsOf(s), lastWeekStart, weekStart));
+  const lastWeek = sessions.filter((s) => inRange(tsOf(s), lastWeekStart, prevWindowEnd));
   const sumMins = (arr: Session[]) => arr.reduce((x, s) => x + (s.minutes || 0), 0);
 
   const thisWeekMins = sumMins(thisWeek);
@@ -974,7 +979,7 @@ export function computeWeekComparison(input: LiveStudyInput): WeekComparison {
     return Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
   };
   const thisWeekAvg = avgOf(exams.filter((e) => inRange(examTs(e), weekStart, now + 1)));
-  const lastWeekAvg = avgOf(exams.filter((e) => inRange(examTs(e), lastWeekStart, weekStart)));
+  const lastWeekAvg = avgOf(exams.filter((e) => inRange(examTs(e), lastWeekStart, prevWindowEnd)));
 
   return {
     hasLastWeek: lastWeek.length > 0,
@@ -986,7 +991,8 @@ export function computeWeekComparison(input: LiveStudyInput): WeekComparison {
     lastWeekSessions: lastWeek.length,
     thisWeekAvgPct: thisWeekAvg,
     lastWeekAvgPct: lastWeekAvg,
-    avgDeltaPct: thisWeekAvg !== null && lastWeekAvg !== null ? thisWeekAvg - lastWeekAvg : null
+    avgDeltaPct: thisWeekAvg !== null && lastWeekAvg !== null ? thisWeekAvg - lastWeekAvg : null,
+    elapsedDays: Math.floor(elapsedMs / DAY_MS) + 1
   };
 }
 
@@ -1057,8 +1063,8 @@ export function buildSingleRecommendation(
 
   if (cmp.hasLastWeek && cmp.deltaMins <= -30) {
     return {
-      title: `ناقص ${hours(Math.abs(cmp.deltaMins))} ساعة عن الأسبوع اللي فات`,
-      reason: `الأسبوع ده ${hours(cmp.thisWeekMins)}h مقابل ${hours(cmp.lastWeekMins)}h${
+      title: `ناقص ${hours(Math.abs(cmp.deltaMins))} ساعة عن نفس المدة من الأسبوع اللي فات`,
+      reason: `الأسبوع ده لحد دلوقتي (${cmp.elapsedDays} يوم) ${hours(cmp.thisWeekMins)}h مقابل ${hours(cmp.lastWeekMins)}h في نفس الأيام${
         cmp.deltaPct !== null ? ` (${cmp.deltaPct}%)` : ''
       }${nearest ? ` · أقرب استحقاق: ${nearest.title}${nearest.daysLeft === 0 ? ' النهاردة' : ` فاضل ${nearest.daysLeft} يوم`}` : ''}.`
     };
@@ -1156,7 +1162,7 @@ export function buildReportNarrative(snap: LiveStudySnapshot, cmp: WeekCompariso
 
   if (cmp.hasLastWeek) {
     out.push(
-      `الأسبوع ده ${h(cmp.thisWeekMins)} ساعة مقابل ${h(cmp.lastWeekMins)} الأسبوع اللي فات، ${
+      `الأسبوع ده لحد دلوقتي (${cmp.elapsedDays} يوم) ${h(cmp.thisWeekMins)} ساعة مقابل ${h(cmp.lastWeekMins)} في نفس الأيام من الأسبوع اللي فات، ${
         cmp.deltaMins >= 0 ? 'زيادة' : 'ناقص'
       } ${h(Math.abs(cmp.deltaMins))} ساعة${cmp.deltaPct !== null ? ` (${cmp.deltaPct}%)` : ''}.`
     );

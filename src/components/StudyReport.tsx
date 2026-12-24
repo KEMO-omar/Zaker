@@ -140,14 +140,14 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
       <div className="z-hero-time">
         <div className="z-timer">
           <b className="tabular">{hours(cmp.thisWeekMins)}</b>
-          <span>ساعة الأسبوع ده</span>
+          <span>ساعة الأسبوع ده لحد دلوقتي</span>
         </div>
         {cmp.hasLastWeek ? (
           <div className="z-goal">
             <b className="tabular" style={{ color: deltaTone, fontSize: 15 }}>
               {deltaText}
             </b>
-            <span>مقابل {hours(cmp.lastWeekMins)}h الأسبوع اللي فات</span>
+            <span>مقابل {hours(cmp.lastWeekMins)}h في نفس {cmp.elapsedDays} يوم من الأسبوع اللي فات</span>
           </div>
         ) : (
           <div className="z-goal">
@@ -200,7 +200,7 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
       {cmp.hasLastWeek && (
         <div style={{ marginTop: 12 }}>
           <div className="z-head" style={{ marginBottom: 6 }}>
-            <b style={{ fontSize: 12.5 }}>الأسبوع ده مقابل اللي فات</b>
+            <b style={{ fontSize: 12.5 }}>الأسبوع ده لحد دلوقتي مقابل نفس المدة</b>
             <span>{cmp.thisWeekSessions} جلسة مقابل {cmp.lastWeekSessions}</span>
           </div>
           <ZBarChart
