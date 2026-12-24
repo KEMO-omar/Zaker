@@ -249,27 +249,63 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
         ? `${best.label}: ${best.value}`
         : 'مفيش بيانات كفاية أحكم بيها';
 
-  // ---------- الكلام ----------
+  // ---------- الكلام: رقم / سبب / الحاجة الوحيدة اللي تستاهل انتباه ----------
+  // مفيش قوالب تحفيزية. كل جملة مربوطة برقم من بياناته، ولو مفيش حاجة تستاهل، مفيش جملة تالتة.
+  const GOAL_MINS = 360;
+  const metGoal = todayMins >= GOAL_MINS;
+  const todaySessions = (sessions || []).filter((x) => {
+    const ts = x.tsStart || (x.date ? new Date(x.date).getTime() : 0);
+    return ts >= startOfToday;
+  }).length;
+  const sessionsWord = (n: number) => (n === 1 ? 'جلسة واحدة' : n === 2 ? 'جلستين' : n <= 10 ? `${n} جلسات` : `${n} جلسة`);
   const speechParts: string[] = [];
-  if (daysInactive >= 3 && todayMins === 0) {
-    speechParts.push(`بقالك ${daysInactive} يوم مفيش مذاكرة، والنهاردة صفر دقايق.`);
-  } else if (todayMins === 0) {
-    speechParts.push('النهاردة لسه صفر دقايق مذاكرة.');
-  } else {
-    speechParts.push(`النهاردة ${(todayMins / 60).toFixed(1)} ساعة من 6، يعني ${Math.round(todayRatio * 100)}% من هدفك.`);
-  }
-  if (todayTasks.length > 0) {
-    speechParts.push(todayOpen > 0 ? `خطة النهاردة ناقصة ${todayOpen} مهمة من ${todayTasks.length}.` : `قفلت خطة النهاردة كلها (${todayTasks.length} مهمة).`);
-  }
-  if (streak > 1) speechParts.push(`سلسلتك ${streak} يوم ورا بعض.`);
-  if (avgExam !== null) speechParts.push(`متوسط امتحاناتك ${Math.round(avgExam)}%.`);
-  if (pressure > 0) speechParts.push(`وفاضل ${pendingLectures} محاضرة ناقصة و${openTasks} مهمة لسه مفتوحة في الجدول.`);
-  if (weekDelta !== 0 && prevWeekMins > 0) {
+
+  // 1) الرقم
+  if (todayMins === 0) {
     speechParts.push(
-      weekDelta > 0
-        ? `الأسبوع ده أحسن من اللي فات بـ${(weekDelta / 60).toFixed(1)} ساعة.`
-        : `الأسبوع ده أقل من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة.`
+      daysInactive >= 1 && latestTs > 0
+        ? `النهاردة 0 دقيقة، وآخر جلسة مسجلة كانت قبل ${daysInactive} يوم.`
+        : 'النهاردة 0 دقيقة مذاكرة مسجلة.'
     );
+  } else if (metGoal) {
+    speechParts.push(
+      `النهاردة ${(todayMins / 60).toFixed(1)} ساعة، وده ${((todayMins - GOAL_MINS) / 60).toFixed(1)} ساعة أكتر من هدف الـ6.`
+    );
+  } else {
+    speechParts.push(
+      `النهاردة ${(todayMins / 60).toFixed(1)} ساعة من 6، يعني ${Math.round((todayMins / GOAL_MINS) * 100)}%، وناقص ${((GOAL_MINS - todayMins) / 60).toFixed(1)} ساعة.`
+    );
+  }
+
+  // 2) السبب — من الأرقام مش من المزاج
+  if (todayMins === 0) {
+    speechParts.push(
+      todayTasks.length > 0
+        ? `خطة النهاردة فيها ${todayTasks.length} مهمة، و${todayDone} منهم مقفولين.`
+        : 'ومفيش خطة مكتوبة النهاردة أصلاً.'
+    );
+  } else if (metGoal) {
+    speechParts.push(
+      `${sessionsWord(todaySessions)}${weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''}${todayTasks.length > 0 ? `، و${todayDone} من ${todayTasks.length} مهمة مقفولة` : ''}.`
+    );
+  } else {
+    speechParts.push(
+      `${sessionsWord(todaySessions)}${todayTasks.length > 0 ? `، و${todayOpen} مهمة من ${todayTasks.length} لسه مفتوحة` : ''}${
+        weekDelta !== 0 && prevWeekMins > 0 ? `، والأسبوع ${weekDelta > 0 ? 'أعلى' : 'أقل'} من اللي فات بـ${(Math.abs(weekDelta) / 60).toFixed(1)} ساعة` : ''
+      }.`
+    );
+  }
+
+  // 3) الحاجة الوحيدة اللي تستاهل انتباهه — أو سكوت
+  const contradiction = metGoal && avgExam !== null && avgExam < 95;
+  if (contradiction) {
+    speechParts.push(
+      `في تناقض: ساعاتك فوق الهدف (${(todayMins / 60).toFixed(1)}h) ومتوسط درجاتك ${Math.round(avgExam as number)}%، فاضل ${Math.round(95 - (avgExam as number))} نقطة للقاعدة.`
+    );
+  } else if (metGoal && pendingLectures > 0 && pendingPlatform >= 3) {
+    speechParts.push(`أكبر رقم عندك مش النهاردة: ${pendingLectures} محاضرة ناقصة، منهم ${pendingPlatform} منصة.`);
+  } else if (todayMins === 0 && pendingLectures > 0) {
+    speechParts.push(`${pendingLectures} محاضرة ناقصة مستنية.`);
   }
 
   return { avatar, label, score, reason, speech: speechParts.join(' '), signals };

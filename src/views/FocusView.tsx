@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { Subject, Session } from '../types';
 import { ZBarChart } from '../components/ZChart';
@@ -52,17 +52,40 @@ export const FocusView: React.FC<FocusViewProps> = ({
   quotes,
   sessions = []
 }) => {
-  const [quoteIndex, setQuoteIndex] = useState(0);
+  // كلام غرفة التركيز: من ملف motivation.json بتاع كريم (بييجي في prop quotes).
+  // اختيار عشوائي حقيقي مع فتح الغرفة ومع بداية كل جلسة.
+  // مفيش تكرار متتالي، ومفيش نفس الجملة مرتين في نفس الجلسة لحد ما القايمة تخلص.
   const [isRescueActive, setIsRescueActive] = useState<boolean>(false);
+  const quotePool = (quotes || []).filter((q) => typeof q === 'string' && q.trim().length > 0);
+  const [quoteIndex, setQuoteIndex] = useState<number>(-1);
+  const usedQuotesRef = useRef<Set<number>>(new Set());
+  const quoteIndexRef = useRef<number>(-1);
+  quoteIndexRef.current = quoteIndex;
 
-  // Cycle quote every 15 seconds
+  const pickNextQuote = () => {
+    const n = quotePool.length;
+    if (n === 0) return;
+    if (usedQuotesRef.current.size >= n) usedQuotesRef.current.clear();
+    let next = Math.floor(Math.random() * n);
+    let guard = 0;
+    while ((next === quoteIndexRef.current || usedQuotesRef.current.has(next)) && guard < 80) {
+      next = Math.floor(Math.random() * n);
+      guard++;
+    }
+    usedQuotesRef.current.add(next);
+    quoteIndexRef.current = next;
+    setQuoteIndex(next);
+  };
+
   useEffect(() => {
-    if (!quotes || quotes.length === 0) return;
-    const interval = setInterval(() => {
-      setQuoteIndex((prev) => (prev + 1) % quotes.length);
-    }, 15000);
-    return () => clearInterval(interval);
-  }, [quotes]);
+    if (quotePool.length > 0 && quoteIndex === -1) pickNextQuote();
+  }, [quotePool.length]);
+
+  const wasRunningRef = useRef(isRunning);
+  useEffect(() => {
+    if (isRunning && !wasRunningRef.current) pickNextQuote();
+    wasRunningRef.current = isRunning;
+  }, [isRunning]);
 
   const activeSubj = subjects.find((s) => s.id === activeSubjId) || subjects[0];
 
@@ -84,6 +107,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
   const focusActiveDays = focusLast7.filter((d) => d.mins > 0).length;
 
   const handleStartRescueSession = () => {
+    pickNextQuote();
     setIsRescueActive(true);
     onTaskNoteChange(`🚨 جلسة إنقاذ طارئة: كسر حاجز التراكم في ${activeSubj.name} (25 دقيقة)`);
     if (!isRunning) {
@@ -260,7 +284,7 @@ export const FocusView: React.FC<FocusViewProps> = ({
       <div className="quote-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '10px 12px', borderRadius: 12, border: '1px solid var(--z-line)' }}>
         <Quote size={14} style={{ color: 'var(--z-brand)', flexShrink: 0 }} />
         <span style={{ fontSize: 11.5, color: 'var(--z-ink2)', lineHeight: 1.6 }}>
-          {quotes[quoteIndex] || 'حلم كلية الطب بيتصنع في الساعات دي.'}
+          {(quoteIndex >= 0 && quotePool[quoteIndex]) || 'حلم كلية الطب بيتصنع في الساعات دي.'}
         </span>
       </div>
     </section>

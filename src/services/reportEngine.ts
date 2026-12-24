@@ -927,3 +927,254 @@ ${pendingTasks.length > 0 ? `\n**مهام في الجدول:**\n${pendingTasks.m
 
 🔥 **عايز تعرف تعمل إيه دلوقتي حالاً؟** اقفل الشات واضغط **«بدء جلسة مذاكرة»** 45 دقيقة في **${snap.prioritySubjectName}** — ولما تخلصها ارجعلي وأنت رافع راسك!`;
 }
+
+/* ================= مقارنات التقرير (كل الحساب هنا، مش في الشاشة) ================= */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface WeekComparison {
+  /** فيه أسبوع سابق فيه بيانات؟ لو لأ، الشاشة بتخفي المقارنة بدل ما تعرض صفر */
+  hasLastWeek: boolean;
+  thisWeekMins: number;
+  lastWeekMins: number;
+  deltaMins: number;
+  deltaPct: number | null;
+  thisWeekSessions: number;
+  lastWeekSessions: number;
+  thisWeekAvgPct: number | null;
+  lastWeekAvgPct: number | null;
+  avgDeltaPct: number | null;
+}
+
+/** مقارنة الأسبوع الحالي بالأسبوع اللي فات — ساعات وجلسات ومتوسط درجات. */
+export function computeWeekComparison(input: LiveStudyInput): WeekComparison {
+  const now = input.nowMs || Date.now();
+  const d = new Date(now);
+  const startOfToday = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const weekStart = startOfToday - ((d.getDay() + 1) % 7) * DAY_MS;
+  const lastWeekStart = weekStart - 7 * DAY_MS;
+
+  const sessions = input.sessions || [];
+  const tsOf = (s: Session) => s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
+  const inRange = (t: number, a: number, b: number) => t >= a && t < b;
+
+  const thisWeek = sessions.filter((s) => inRange(tsOf(s), weekStart, now + 1));
+  const lastWeek = sessions.filter((s) => inRange(tsOf(s), lastWeekStart, weekStart));
+  const sumMins = (arr: Session[]) => arr.reduce((x, s) => x + (s.minutes || 0), 0);
+
+  const thisWeekMins = sumMins(thisWeek);
+  const lastWeekMins = sumMins(lastWeek);
+  const deltaMins = thisWeekMins - lastWeekMins;
+
+  const exams = input.exams || [];
+  const examTs = (e: ExamRecord) => (e.date ? new Date(`${e.date}T00:00:00`).getTime() : 0);
+  const avgOf = (list: ExamRecord[]): number | null => {
+    const pcts = list.map((e) => getExamPct(e)).filter((p): p is number => p !== null);
+    if (!pcts.length) return null;
+    return Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
+  };
+  const thisWeekAvg = avgOf(exams.filter((e) => inRange(examTs(e), weekStart, now + 1)));
+  const lastWeekAvg = avgOf(exams.filter((e) => inRange(examTs(e), lastWeekStart, weekStart)));
+
+  return {
+    hasLastWeek: lastWeek.length > 0,
+    thisWeekMins,
+    lastWeekMins,
+    deltaMins,
+    deltaPct: lastWeekMins > 0 ? Math.round((deltaMins / lastWeekMins) * 100) : null,
+    thisWeekSessions: thisWeek.length,
+    lastWeekSessions: lastWeek.length,
+    thisWeekAvgPct: thisWeekAvg,
+    lastWeekAvgPct: lastWeekAvg,
+    avgDeltaPct: thisWeekAvg !== null && lastWeekAvg !== null ? thisWeekAvg - lastWeekAvg : null
+  };
+}
+
+export interface UpcomingItem {
+  kind: 'exam' | 'task' | 'lecture';
+  title: string;
+  date: string;
+  daysLeft: number | null;
+  note: string;
+}
+
+/** أقرب ٣ استحقاقات: امتحانات رسمية، مهام لسه مفتوحة، ومحاضرات ناقصة. */
+export function pickUpcoming(input: LiveStudyInput, limit = 3): UpcomingItem[] {
+  const now = input.nowMs || Date.now();
+  const today = toLocalYmd(new Date(now));
+  const done = new Set((input.completedTaskIds || []).map(String));
+  const items: UpcomingItem[] = [];
+
+  (input.officialExams || []).forEach((oe) => {
+    if (!oe.date || oe.date < today) return;
+    items.push({
+      kind: 'exam',
+      title: oe.title || 'امتحان رسمي',
+      date: oe.date,
+      daysLeft: diffDaysYmd(today, oe.date),
+      note: 'امتحان رسمي'
+    });
+  });
+
+  (input.weeklyTasks || []).forEach((t) => {
+    if (!t.date || t.date < today || t.dayId === 'backlog') return;
+    if (done.has(String(t.id))) return;
+    items.push({
+      kind: 'task',
+      title: t.text || 'مهمة',
+      date: t.date,
+      daysLeft: diffDaysYmd(today, t.date),
+      note: t.category === 'center' ? 'حصة سنتر' : t.category === 'platform' ? 'منصة' : 'مهمة'
+    });
+  });
+
+  const dated = items
+    .filter((i) => i.date)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title))
+    .slice(0, limit);
+
+  if (dated.length < limit) {
+    const undone = (input.lectures || []).filter((l) => !l.isDone).slice(0, limit - dated.length);
+    undone.forEach((l) => {
+      dated.push({ kind: 'lecture', title: l.title || 'محاضرة', date: '', daysLeft: null, note: 'محاضرة ناقصة' });
+    });
+  }
+  return dated;
+}
+
+/** توصية واحدة، مبنية على الأرقام اللي فوق — أو مفيش توصية لو مفيش حاجة تستاهل. */
+export function buildSingleRecommendation(
+  snap: LiveStudySnapshot,
+  cmp: WeekComparison,
+  upcoming: UpcomingItem[]
+): { title: string; reason: string } | null {
+  const hours = (mins: number) => (mins / 60).toFixed(1);
+  const nearest = upcoming.find((u) => u.daysLeft !== null && u.daysLeft <= 2);
+
+  const goalMet = snap.todayStudyMins >= 360;
+  const gradesFine = snap.examsCount === 0 || snap.examsAvgPct >= 95;
+  const backlogLight = snap.undoneLecturesCount < 5 || snap.platformBacklogHours < 5;
+
+  if (cmp.hasLastWeek && cmp.deltaMins <= -30) {
+    return {
+      title: `ناقص ${hours(Math.abs(cmp.deltaMins))} ساعة عن الأسبوع اللي فات`,
+      reason: `الأسبوع ده ${hours(cmp.thisWeekMins)}h مقابل ${hours(cmp.lastWeekMins)}h${
+        cmp.deltaPct !== null ? ` (${cmp.deltaPct}%)` : ''
+      }${nearest ? ` · أقرب استحقاق: ${nearest.title}${nearest.daysLeft === 0 ? ' النهاردة' : ` فاضل ${nearest.daysLeft} يوم`}` : ''}.`
+    };
+  }
+  if (snap.undoneLecturesCount >= 5 && snap.platformBacklogHours >= 5) {
+    return {
+      title: `متراكم المنصة ${snap.undoneLecturesCount} محاضرة (${snap.platformBacklogHours} ساعة)`,
+      reason: `ده أكبر رقم في التقرير كله${nearest ? `، وأقرب استحقاق ${nearest.title}${nearest.daysLeft === 0 ? ' النهاردة' : ` فاضل ${nearest.daysLeft} يوم`}` : ''}.`
+    };
+  }
+  if (snap.examsCount > 0 && snap.examsAvgPct < 95) {
+    return {
+      title: `متوسط الدرجات ${snap.examsAvgPct}% — فاضل ${95 - snap.examsAvgPct} نقطة للقاعدة`,
+      reason: `${snap.examsCount - snap.examsAbove95} امتحان من ${snap.examsCount} تحت الـ95%${
+        snap.weakestExamSubject ? `، وأضعف مادة ${snap.weakestExamSubject.subjName} (${snap.weakestExamSubject.avgPct}%)` : ''
+      }.`
+    };
+  }
+  // حقّق هدفه والدرجات تمام والمتراكم خفيف؟ مفيش أي طلب — حتى لو فيه مهمة النهاردة.
+  if (goalMet && gradesFine && backlogLight) return null;
+  if (nearest) {
+    return {
+      title: `أقرب استحقاق: ${nearest.title}`,
+      reason: `${nearest.note}${nearest.date ? ` بتاريخ ${nearest.date}` : ''}${nearest.daysLeft === 0 ? ' — النهاردة' : ` — فاضل ${nearest.daysLeft} يوم`}.`
+    };
+  }
+  return {
+    title: `${snap.pendingTasksCount} مهمة لسه مفتوحة`,
+    reason: `من ${snap.totalTasks} مهمة، ${snap.doneTasks} مقفولة (${snap.tasksCompletionPct}%).`
+  };
+}
+
+export interface SubjectReportRow {
+  id: string;
+  name: string;
+  hours: string;
+  mins: number;
+  avgPct: number | null;
+  coveragePct: number;
+  pendingLectures: number;
+  examsCount: number;
+}
+
+/** صفوف المواد مرة واحدة، ومعاها أقوى وأضعف مادة بالأرقام. */
+export function buildSubjectReport(snap: LiveStudySnapshot): {
+  rows: SubjectReportRow[];
+  strongest: SubjectReportRow | null;
+  weakest: SubjectReportRow | null;
+} {
+  const map = new Map<string, SubjectReportRow>();
+  snap.subjectStudies.forEach((s) => {
+    map.set(s.subjId, {
+      id: s.subjId,
+      name: s.subjName,
+      hours: s.totalHours,
+      mins: s.totalMinutes,
+      avgPct: null,
+      coveragePct: s.targetCoveragePct,
+      pendingLectures: s.pendingLecturesCount,
+      examsCount: 0
+    });
+  });
+  snap.subjectExams.forEach((e) => {
+    const row =
+      map.get(e.subjId) ||
+      { id: e.subjId, name: e.subjName, hours: '0.0', mins: 0, avgPct: null, coveragePct: 0, pendingLectures: 0, examsCount: 0 };
+    row.avgPct = e.examsCount > 0 ? e.avgPct : null;
+    row.examsCount = e.examsCount;
+    map.set(e.subjId, row);
+  });
+
+  const rows = Array.from(map.values()).sort((a, b) => b.mins - a.mins);
+  const withExams = rows.filter((r) => r.avgPct !== null);
+  const pool = withExams.length >= 2 ? withExams : rows.filter((r) => r.mins > 0);
+  const sorted = [...pool].sort((a, b) =>
+    withExams.length >= 2 ? (b.avgPct as number) - (a.avgPct as number) : b.mins - a.mins
+  );
+  return {
+    rows,
+    strongest: sorted[0] || null,
+    weakest: sorted.length > 1 ? sorted[sorted.length - 1] : null
+  };
+}
+
+/** جمل قصيرة، كل واحدة مربوطة برقمها — بتتعرض تحت الأرقام في التقرير. */
+export function buildReportNarrative(snap: LiveStudySnapshot, cmp: WeekComparison): string[] {
+  const out: string[] = [];
+  const h = (m: number) => (m / 60).toFixed(1);
+
+  out.push(
+    snap.todayStudyMins === 0
+      ? 'النهاردة 0 دقيقة مذاكرة مسجلة.'
+      : `النهاردة ${snap.todayStudyHours} ساعة، وده ${Math.round((snap.todayStudyMins / 360) * 100)}% من هدف الـ6 ساعات.`
+  );
+
+  if (cmp.hasLastWeek) {
+    out.push(
+      `الأسبوع ده ${h(cmp.thisWeekMins)} ساعة مقابل ${h(cmp.lastWeekMins)} الأسبوع اللي فات، ${
+        cmp.deltaMins >= 0 ? 'زيادة' : 'ناقص'
+      } ${h(Math.abs(cmp.deltaMins))} ساعة${cmp.deltaPct !== null ? ` (${cmp.deltaPct}%)` : ''}.`
+    );
+  } else {
+    out.push(`الأسبوع ده ${h(cmp.thisWeekMins)} ساعة، ومفيش أسبوع سابق فيه جلسات أقارن بيه.`);
+  }
+
+  out.push(
+    snap.examsCount === 0
+      ? 'مفيش امتحانات مرصودة لسه.'
+      : `متوسط درجاتك ${snap.examsAvgPct}% على ${snap.examsCount} امتحان، و${snap.examsCount - snap.examsAbove95} منهم تحت الـ95%.`
+  );
+
+  out.push(
+    snap.undoneLecturesCount === 0
+      ? 'مفيش محاضرات ناقصة.'
+      : `فاضل ${snap.undoneLecturesCount} محاضرة، منها ${snap.undonePlatformLectures.length} منصة بـ${snap.platformBacklogHours} ساعة.`
+  );
+
+  return out;
+}
