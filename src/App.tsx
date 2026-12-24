@@ -238,11 +238,11 @@ export const App: React.FC = () => {
     reason: string;
     speech: string;
   }>({
-    avatar: '🦁',
-    label: 'أسطوري وفخور',
-    score: 85,
-    reason: 'يراقب كل ثانية، يعاتب عند تضييع الوقت، ويتابع قفل الامتحانات الـ 4',
-    speech: 'يا كريم، مجموع تانية ثانوي مدمج مع تالتة، مفيش ثانية ولا درجة مسموح بتضييعها. حلم كلية الطب بيتصنع دلوقتي!'
+    avatar: '⏳',
+    label: 'بيقرأ بياناتك',
+    score: -1,
+    reason: 'لسه بيحمّل بياناتك من السحابة',
+    speech: ''
   });
   const [auditReport, setAuditReport] = useState<string>('');
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
@@ -566,6 +566,7 @@ export const App: React.FC = () => {
 
   // Dynamically calculate supervisor mood from real activity & inactivity streak across subjects
   useEffect(() => {
+    if (!dbLoaded) return;
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     let todayMins = 0;
@@ -575,7 +576,7 @@ export const App: React.FC = () => {
     });
     const dynamicMood = calculateDynamicSupervisorMood(sessions, exams, todayMins);
     setAiMood(dynamicMood);
-  }, [sessions, exams]);
+  }, [sessions, exams, dbLoaded]);
 
   // Live helper returning current snapshot input
   const getLiveStudyInput = useCallback((overrides?: Partial<LiveStudyInput>): LiveStudyInput => ({

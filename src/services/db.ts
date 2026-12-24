@@ -19,6 +19,29 @@ import {
 
 const CACHE_KEY = 'kareem_db_cache';
 const PENDING_KEY = 'kareem_pending_offline_sync';
+const TOMB_KEY = 'kareem_tombstones_v1';
+
+/** العناصر المحذوفة على الجهاز ده: "collection:id" -> وقت الحذف. */
+function readTombstones(): Tombstones {
+  try {
+    const raw = localStorage.getItem(TOMB_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed as Tombstones;
+    }
+  } catch {}
+  return {};
+}
+
+function writeTombstones(next: Tombstones) {
+  try {
+    localStorage.setItem(TOMB_KEY, JSON.stringify(next));
+  } catch {}
+}
+
+export function getTombstones(): Tombstones {
+  return readTombstones();
+}
 
 function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -182,6 +205,19 @@ export async function dbFetchDbData(): Promise<any> {
     lastState = { ...lastState, mode: 'cloud', conflicts: 0 };
   }
 
+  // العناصر اللي اتحذفت على الجهاز ده أو على جهاز تاني مبتترجعش
+  const tombstones = mergeTombstones(readTombstones(), (result.deletedItems || {}) as Tombstones);
+  ENTITY_COLLECTIONS.forEach((col) => {
+    result[col] = toArrayValue(result[col]).filter((item: any) => {
+      const id = entityId(col, item);
+      if (!id) return true;
+      const dead = tombstones[`${col}:${id}`];
+      if (!dead) return true;
+      return (Number(item.updatedAt) || 0) > dead;
+    });
+  });
+  result.deletedItems = tombstones;
+
   result.__lastUpdated = cloud.lastUpdated;
   writeCache(result);
   setCloudUpdated(cloud.lastUpdated);
@@ -207,11 +243,37 @@ export async function dbSaveDbData(data: Record<string, any>): Promise<boolean> 
 
   const now = Date.now();
   const meta = getSyncMeta();
-  const { changed } = diffAgainstSnapshot(data, meta.lastFingerprints);
+  // المفاتيح اللي جاية في الطلب بس — أي مفتاح مش موجود ميتلمسش خالص
+  const present = new Set(Object.keys(data).filter((k) => (data as any)[k] !== undefined));
+  const { changed, removed } = diffAgainstSnapshot(data, meta.lastFingerprints);
+  ENTITY_COLLECTIONS.forEach((col) => {
+    if (!present.has(col)) {
+      changed[col] = [];
+      removed[col] = [];
+    }
+  });
   const changedCount = Object.values(changed).reduce((sum, ids) => sum + ids.length, 0);
+  const removedCount = Object.values(removed).reduce((sum, ids) => sum + ids.length, 0);
+
+  // اللي اتشال من القايمة بيتسجل كـ tombstone عشان ميرجعش من جهاز تاني.
+  // حاجز أمان: اختفاء جماعي (أكتر من 50 عنصر في حفظة واحدة) مش حذف من المستخدم —
+  // بنعتبره خطأ برمجي ومش بنسجل أي tombstone.
+  if (removedCount > 50) {
+    console.warn('[sync] تجاهلت تسجيل حذف جماعي:', removedCount);
+    ENTITY_COLLECTIONS.forEach((col) => { removed[col] = []; });
+  }
+  if (removedCount > 0 && removedCount <= 50) {
+    const tombstones = readTombstones();
+    ENTITY_COLLECTIONS.forEach((col) => {
+      (removed[col] || []).forEach((id) => {
+        tombstones[`${col}:${id}`] = now;
+      });
+    });
+    writeTombstones(tombstones);
+  }
 
   // مفيش أي تعديل من الجهاز ده؟ يبقى مفيش داعي نكتب فوق السحابة خالص.
-  if (changedCount === 0) {
+  if (changedCount === 0 && removedCount === 0) {
     const probe = await fetchCloudData();
     if (probe.ok && probe.lastUpdated > meta.lastCloudUpdated) {
       lastState = { ...lastState, mode: 'cloud' };
@@ -222,6 +284,7 @@ export async function dbSaveDbData(data: Record<string, any>): Promise<boolean> 
   }
 
   let payload = stampChanged(data, changed, now);
+  payload.deletedItems = mergeTombstones(readTombstones(), (payload.deletedItems || {}) as Tombstones);
 
   // لو السحابة اتعدلت من جهاز تاني بعد آخر قراءة، بندمج الأول بدل ما نكتب فوقها
   const cloud = await fetchCloudData();
@@ -269,16 +332,16 @@ export async function dbSaveDbData(data: Record<string, any>): Promise<boolean> 
       }).catch(() => new Response(null, { status: 0 }))
     );
 
-  put('exams', examsObj);
-  put('sessions', sessionsObj);
-  put('exemptions', exemptionsObj);
-  put('weeklyTasks', toArrayValue(payload.weeklyTasks));
-  put('completedTaskIds', toArrayValue(payload.completedTaskIds));
-  put('lectures', toArrayValue(payload.lectures));
-  put('archivedWeeks', toArrayValue(payload.archivedWeeks));
-  put('officialExams', toArrayValue(payload.officialExams));
-  put('changelog', toArrayValue(payload.changelog).slice(0, 400));
-  put('subjects', toArrayValue(payload.subjects));
+  if (present.has('exams')) put('exams', examsObj);
+  if (present.has('sessions')) put('sessions', sessionsObj);
+  if (present.has('exemptions')) put('exemptions', exemptionsObj);
+  if (present.has('weeklyTasks')) put('weeklyTasks', toArrayValue(payload.weeklyTasks));
+  if (present.has('completedTaskIds')) put('completedTaskIds', toArrayValue(payload.completedTaskIds));
+  if (present.has('lectures')) put('lectures', toArrayValue(payload.lectures));
+  if (present.has('archivedWeeks')) put('archivedWeeks', toArrayValue(payload.archivedWeeks));
+  if (present.has('officialExams')) put('officialExams', toArrayValue(payload.officialExams));
+  if (present.has('changelog')) put('changelog', toArrayValue(payload.changelog).slice(0, 400));
+  if (present.has('subjects')) put('subjects', toArrayValue(payload.subjects));
   put('deletedItems', payload.deletedItems || {});
   put('customAiInstructions', payload.customAiInstructions || '');
   if (payload.activeWeekStartKey) put('activeWeekStartKey', payload.activeWeekStartKey);
@@ -303,8 +366,9 @@ export async function dbSaveDbData(data: Record<string, any>): Promise<boolean> 
 
 /** تسجيل حذف صريح عشان العنصر المحذوف ميرجعش من جهاز تاني. */
 export function markDeleted(collection: string, id: string | number, currentDeleted?: Tombstones): Tombstones {
-  const tombstones: Tombstones = { ...(currentDeleted || {}) };
+  const tombstones: Tombstones = mergeTombstones(readTombstones(), currentDeleted || {});
   tombstones[`${collection}:${id}`] = Date.now();
+  writeTombstones(tombstones);
   return tombstones;
 }
 

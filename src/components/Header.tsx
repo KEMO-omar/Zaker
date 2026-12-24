@@ -288,7 +288,9 @@ export const Header: React.FC<HeaderProps> = ({
           <span>
             المراقب: <strong style={{ color: 'var(--accent-primary)' }}>{aiMood.label}</strong>
           </span>
-          <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>({aiMood.score}%)</span>
+          {aiMood.score >= 0 && (
+            <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>({aiMood.score}%)</span>
+          )}
         </button>
 
         {/* All-Time Metric Badge */}

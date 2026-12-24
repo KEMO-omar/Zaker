@@ -531,9 +531,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
           <div className="ai-hud-item">
-            <span className="ai-hud-label">متوسط الامتحانات وقاعدة 95%</span>
-            <span className="ai-hud-val tabular" style={{ color: avgExamPct >= 95 ? 'var(--success)' : 'var(--danger)', fontSize: 14 }}>
-              {avgExamPct}% {avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}
+            <span className="ai-hud-label">
+              متوسط الامتحانات ({examPcts.length} امتحان مرصود{pendingExamsCount > 0 ? ` · ${pendingExamsCount} لم تُرصد` : ''})
+            </span>
+            <span className="ai-hud-val tabular" style={{ color: examPcts.length === 0 ? 'var(--text-muted)' : avgExamPct >= 95 ? 'var(--success)' : 'var(--danger)', fontSize: 14 }}>
+              {examPcts.length === 0 ? 'لسه مفيش درجات' : `${avgExamPct}% ${avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}`}
             </span>
           </div>
         </div>
