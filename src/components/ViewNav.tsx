@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ViewTab } from '../types';
 import {
   LayoutDashboard,
@@ -20,8 +20,22 @@ interface ViewNavProps {
 }
 
 export const ViewNav: React.FC<ViewNavProps> = ({ currentTab, onSelectTab }) => {
+  const navRef = useRef<HTMLElement>(null);
+
+  // التاب النشط بيتوسّط الشريط تلقائياً، فاسمه بيبان كامل على الموبايل
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const el = nav.querySelector('.tab-btn.active') as HTMLElement | null;
+    if (!el) return;
+    const navRect = nav.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const delta = elRect.left + elRect.width / 2 - (navRect.left + navRect.width / 2);
+    if (Math.abs(delta) > 4) nav.scrollBy({ left: delta, behavior: 'smooth' });
+  }, [currentTab]);
+
   return (
-    <nav className="view-nav" aria-label="أقسام التطبيق">
+    <nav className="view-nav" aria-label="أقسام التطبيق" ref={navRef}>
       <button
         className={`tab-btn ${currentTab === 'dashView' ? 'active' : ''}`}
         onClick={() => onSelectTab('dashView')}
