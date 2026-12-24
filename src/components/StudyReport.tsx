@@ -77,7 +77,9 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
     if (upcoming.length) {
       lines.push('');
       lines.push('— اللي جاي —');
-      upcoming.forEach((u) => lines.push(`${u.note}: ${u.title}${u.date ? ` — ${u.date}` : ''}${u.daysLeft !== null ? ` (فاضل ${u.daysLeft} يوم)` : ''}`));
+      upcoming.forEach((u) =>
+        lines.push(`${u.note}: ${u.title} — ${u.whenLabel}${u.daysLeft !== null && u.daysLeft > 2 ? ` (فاضل ${u.daysLeft} يوم)` : ''}`)
+      );
     }
     if (recommendation) {
       lines.push('');
@@ -207,8 +209,8 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
             ariaLabel="ساعات الأسبوع الحالي مقابل الأسبوع اللي فات"
             unit="h"
             bars={[
-              { label: 'اللي فات', value: cmp.lastWeekMins, display: hours(cmp.lastWeekMins) },
-              { label: 'ده', value: cmp.thisWeekMins, display: hours(cmp.thisWeekMins), on: true }
+              { label: 'الأسبوع ده', value: cmp.thisWeekMins, display: hours(cmp.thisWeekMins), on: true },
+              { label: 'نفس المدة الأسبوع اللي فات', value: cmp.lastWeekMins, display: hours(cmp.lastWeekMins) }
             ]}
           />
         </div>
@@ -257,8 +259,8 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
                 {u.title}
               </span>
               <span className="tabular" style={{ fontSize: 11.5, color: 'var(--z-ink2)' }}>
-                {u.date || 'بلا تاريخ'}
-                {u.daysLeft !== null ? ` · ${u.daysLeft === 0 ? 'النهاردة' : u.daysLeft === 1 ? 'بكرة' : `فاضل ${u.daysLeft} يوم`}` : ''}
+                {u.whenLabel}
+                {u.daysLeft !== null && u.daysLeft > 2 ? ` · فاضل ${u.daysLeft} يوم` : ''}
               </span>
             </div>
           ))

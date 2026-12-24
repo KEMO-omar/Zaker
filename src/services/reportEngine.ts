@@ -2,6 +2,7 @@ import { Subject, Session, Exemption, WeeklyTask, Lecture, ExamRecord, OfficialE
 import {
   computeBacklogHoursSummary,
   diffDaysYmd,
+  formatArabicDayLabel,
   getLectureTotalMinutes,
   isPlatformLecture,
   toLocalYmd
@@ -1001,6 +1002,8 @@ export interface UpcomingItem {
   title: string;
   date: string;
   daysLeft: number | null;
+  /** التاريخ بشكل مفهوم: النهاردة / بكرة / السبت 26/12 */
+  whenLabel: string;
   note: string;
 }
 
@@ -1018,6 +1021,7 @@ export function pickUpcoming(input: LiveStudyInput, limit = 3): UpcomingItem[] {
       title: oe.title || 'امتحان رسمي',
       date: oe.date,
       daysLeft: diffDaysYmd(today, oe.date),
+      whenLabel: formatArabicDayLabel(oe.date, today),
       note: 'امتحان رسمي'
     });
   });
@@ -1030,6 +1034,7 @@ export function pickUpcoming(input: LiveStudyInput, limit = 3): UpcomingItem[] {
       title: t.text || 'مهمة',
       date: t.date,
       daysLeft: diffDaysYmd(today, t.date),
+      whenLabel: formatArabicDayLabel(t.date, today),
       note: t.category === 'center' ? 'حصة سنتر' : t.category === 'platform' ? 'منصة' : 'مهمة'
     });
   });
@@ -1042,7 +1047,14 @@ export function pickUpcoming(input: LiveStudyInput, limit = 3): UpcomingItem[] {
   if (dated.length < limit) {
     const undone = (input.lectures || []).filter((l) => !l.isDone).slice(0, limit - dated.length);
     undone.forEach((l) => {
-      dated.push({ kind: 'lecture', title: l.title || 'محاضرة', date: '', daysLeft: null, note: 'محاضرة ناقصة' });
+      dated.push({
+        kind: 'lecture',
+        title: l.title || 'محاضرة',
+        date: '',
+        daysLeft: null,
+        whenLabel: 'بلا تاريخ',
+        note: 'محاضرة ناقصة'
+      });
     });
   }
   return dated;
@@ -1088,7 +1100,9 @@ export function buildSingleRecommendation(
   if (nearest) {
     return {
       title: `أقرب استحقاق: ${nearest.title}`,
-      reason: `${nearest.note}${nearest.date ? ` بتاريخ ${nearest.date}` : ''}${nearest.daysLeft === 0 ? ' — النهاردة' : ` — فاضل ${nearest.daysLeft} يوم`}.`
+      reason: `${nearest.note} · ${nearest.whenLabel}${
+        nearest.daysLeft !== null && nearest.daysLeft > 2 ? ` (فاضل ${nearest.daysLeft} يوم)` : ''
+      }.`
     };
   }
   return {

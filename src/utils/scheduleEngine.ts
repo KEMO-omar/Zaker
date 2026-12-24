@@ -215,6 +215,20 @@ export function formatYmdShort(ymd: string): string {
   return `${d.getDate()}/${d.getMonth() + 1}`;
 }
 
+const AR_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+/** تاريخ مفهوم بالعربي: النهاردة / بكرة / بعد بكرة / أمس / السبت 26/12 */
+export function formatArabicDayLabel(ymd: string, baseYmd: string = toLocalYmd()): string {
+  if (!ymd) return 'بلا تاريخ';
+  const diff = diffDaysYmd(ymd, baseYmd);
+  if (diff === 0) return 'النهاردة';
+  if (diff === 1) return 'بكرة';
+  if (diff === 2) return 'بعد بكرة';
+  if (diff === -1) return 'أمس';
+  const d = parseYmdLocal(ymd);
+  return `${AR_WEEKDAYS[d.getDay()]} ${formatYmdShort(ymd)}`;
+}
+
 export function getCurrentArabicDayId(date: Date = new Date()): string {
   return JS_DAY_TO_ID[date.getDay()] || 'sat';
 }
