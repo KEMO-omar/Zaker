@@ -1,6 +1,7 @@
 import React from 'react';
 import { Session, Subject, ExamRecord, WeeklyTask, Lecture, ChangelogEntry } from '../types';
 import { getExamPct, isPendingExam } from '../services/reportEngine';
+import { ZBarChart } from '../components/ZChart';
 import { Award, CalendarDays, Clock, Flame, TrendingUp, TrendingDown, BookOpen, CheckCircle2 } from 'lucide-react';
 
 interface HarvestViewProps {
@@ -137,6 +138,16 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
     return { start: wStart, mins, isCurrent: i === 7 };
   });
   const maxWeek = Math.max(1, ...weeks.map((w) => w.mins));
+  // أنهي يوم في الأسبوع بيتذاكر فيه أكتر — مجموع كل الجلسات من الأول
+  const weekdayMins = [0, 0, 0, 0, 0, 0, 0];
+  sessions.forEach((s) => {
+    const ts = sessionTs(s);
+    if (!ts) return;
+    weekdayMins[new Date(ts).getDay()] += s.minutes || 0;
+  });
+  const weekdayOrder = [6, 0, 1, 2, 3, 4, 5];
+  const weekdayShort: Record<number, string> = { 6: 'سبت', 0: 'حد', 1: 'إتنين', 2: 'تلات', 3: 'أربع', 4: 'خميس', 5: 'جمعة' };
+  const bestWeekdayIdx = weekdayOrder.reduce((best, idx) => (weekdayMins[idx] > weekdayMins[best] ? idx : best), 6);
   const bestWeek = weeks.reduce((best, w) => (w.mins > best.mins ? w : best), weeks[0]);
 
   const periodLabel = PERIODS.find((p) => p.id === period)?.label || '';
@@ -228,6 +239,25 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
             <div key={w.start}>{fmtDate(w.start)}</div>
           ))}
         </div>
+      </div>
+
+      {/* أنهي يوم بتذاكر فيه */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>أنهي يوم بتذاكر فيه</b>
+          <span>الأعلى: {weekdayMins[bestWeekdayIdx] > 0 ? `${weekdayShort[bestWeekdayIdx]} · ${fmtHours(weekdayMins[bestWeekdayIdx])}h` : '—'}</span>
+        </div>
+        <ZBarChart
+          ariaLabel="مجموع ساعات المذاكرة لكل يوم في الأسبوع"
+          unit="h"
+          bars={weekdayOrder.map((idx) => ({
+            label: weekdayShort[idx],
+            value: weekdayMins[idx],
+            display: weekdayMins[idx] > 0 ? fmtHours(weekdayMins[idx]) : '—',
+            on: idx === bestWeekdayIdx && weekdayMins[idx] > 0
+          }))}
+        />
+        <p className="z-sig-detail" style={{ marginTop: 6 }}>مجموع كل الجلسات المسجلة من أول ما بدأت، مش متوسط.</p>
       </div>
 
       {/* المواد */}

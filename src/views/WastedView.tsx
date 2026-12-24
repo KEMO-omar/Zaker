@@ -1,6 +1,7 @@
 import React from 'react';
 import { Exemption, Session } from '../types';
 import { ZHero } from '../components/ZHero';
+import { ZBarChart } from '../components/ZChart';
 import {
   Hourglass,
   Plus,
@@ -65,6 +66,30 @@ export const WastedView: React.FC<WastedViewProps> = ({
   const wastedPct = Math.min((wastedMins / totalDayMins) * 100, 100);
   const remainingPct = Math.max(100 - (studyPct + exemptPct + sleepPct + wastedPct), 0);
 
+  // آخر ٧ أيام: نفس معادلة اليوم بالظبط — ٢٤ ساعة ناقص ٧ نوم ناقص مذاكرة ناقص إعفاءات.
+  // النهاردة بيتحسب لحد دلوقتي، والأيام اللي فاتت على يوم صاحي كامل.
+  const awakeFullMins = totalDayMins - sleepMins;
+  const last7 = Array.from({ length: 7 }).map((_, i) => {
+    const dayStart = startOfToday - (6 - i) * 24 * 60 * 60 * 1000;
+    const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+    const dayStudy = sessions
+      .filter((s) => {
+        const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
+        return ts >= dayStart && ts < dayEnd;
+      })
+      .reduce((sum, s) => sum + (s.minutes || 0), 0);
+    const dayExempt = exemptions
+      .filter((ex) => ex.timestamp >= dayStart && ex.timestamp < dayEnd)
+      .reduce((sum, ex) => sum + (ex.minutes || 0), 0);
+    const isToday = i === 6;
+    const awake = isToday ? elapsedAwakeMins : awakeFullMins;
+    const wasted = Math.max(Math.round(awake - dayStudy - dayExempt), 0);
+    const d = new Date(dayStart);
+    return { dayStart, dayStudy, dayExempt, wasted, isToday, label: `${d.getDate()}/${d.getMonth() + 1}` };
+  });
+  const weekWastedMins = last7.reduce((sum, d) => sum + d.wasted, 0);
+  const weekStudyMins = last7.reduce((sum, d) => sum + d.dayStudy, 0);
+
   return (
     <section className="view-panel active z-dash">
       {/* Upper Status Banner */}
@@ -128,6 +153,29 @@ export const WastedView: React.FC<WastedViewProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* الفاقد آخر ٧ أيام */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>الفاقد آخر ٧ أيام</b>
+          <span>{(weekWastedMins / 60).toFixed(1)}h فاقد · {(weekStudyMins / 60).toFixed(1)}h مذاكرة</span>
+        </div>
+        <ZBarChart
+          ariaLabel="الوقت الضائع في كل يوم من آخر سبعة أيام"
+          unit="h"
+          bars={last7.map((d) => ({
+            label: d.label,
+            value: d.wasted,
+            display: (d.wasted / 60).toFixed(1),
+            on: d.isToday,
+            color: d.wasted >= 240 ? 'var(--z-bad)' : undefined,
+            title: `${d.label}: فاقد ${(d.wasted / 60).toFixed(1)}h · مذاكرة ${(d.dayStudy / 60).toFixed(1)}h · إعفاءات ${(d.dayExempt / 60).toFixed(1)}h`
+          }))}
+        />
+        <p className="z-sig-detail" style={{ marginTop: 6 }}>
+          النهاردة محسوب لحد دلوقتي · الأيام اللي فاتت على {Math.round(awakeFullMins / 60)} ساعات صاحية بعد النوم.
+        </p>
       </div>
 
       {/* Exemptions Management Card */}

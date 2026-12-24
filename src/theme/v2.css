@@ -661,10 +661,17 @@ html[data-mode] .modal-title { color: var(--z-ink); font-size: 14.5px; font-weig
     scroll-behavior: smooth;
   }
   html[data-mode] .view-nav::-webkit-scrollbar { display: none; }
+  /* ميل الحواف = فيه تابات تانية برّه الشاشة، الشريط بيتسحب */
+  html[data-mode] .view-nav.is-scrollable {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  }
   html[data-mode] .tab-btn {
+    flex: 0 0 auto;
     padding: 7px 11px;
     font-size: 11.5px;
   }
+  html[data-mode] .tab-btn span { white-space: nowrap; }
 
   html[data-mode] .header-actions {
     flex-wrap: wrap;
@@ -675,4 +682,17 @@ html[data-mode] .modal-title { color: var(--z-ink); font-size: 14.5px; font-weig
     padding: 5px 9px;
     font-size: 11px;
   }
+}
+
+/* موبايلات قديمة/أصغر (٣٦٠ و٣٧٥): نفس السطر بمسافات أقل */
+@media (max-width: 400px) {
+  html[data-mode] .view-nav {
+    gap: 4px;
+    padding: 7px 2px;
+  }
+  html[data-mode] .tab-btn {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  html[data-mode] .tab-btn svg { width: 14px; height: 14px; }
 }

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { ZBarChart } from '../components/ZChart';
 import { Subject, ExamRecord, OfficialExam } from '../types';
 import { diffDaysYmd, formatYmdShort, toLocalYmd } from '../utils/scheduleEngine';
 import { getExamPct, isPendingExam } from '../services/reportEngine';
@@ -87,6 +88,17 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const highScoringExams = examPcts.filter((p) => p >= 95).length;
   const lowScoringExams = examPcts.length - highScoringExams;
 
+  // آخر ١٠ امتحانات مرصودة بالترتيب الزمني — نفس getExamPct اللي بيستخدمه كل حتة تانية
+  const chartExams = useMemo(
+    () =>
+      gradedExams
+        .filter((e) => getExamPct(e) !== null)
+        .slice()
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        .slice(-10),
+    [gradedExams]
+  );
+
   return (
     <section className="view-panel active z-dash">
       {/* قاعدة الـ95% */}
@@ -144,6 +156,34 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           <b className="tabular" style={{ color: lowScoringExams > 0 ? 'var(--z-bad)' : 'var(--z-ink)' }}>{lowScoringExams}</b>
           <i>محتاج وقفة</i>
         </div>
+      </div>
+
+      {/* درجاتك على الوقت */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>درجاتك على الوقت</b>
+          <span>{chartExams.length > 0 ? `آخر ${chartExams.length} امتحان مرصود` : 'مفيش درجات مرصودة'}</span>
+        </div>
+        {chartExams.length === 0 ? (
+          <p className="z-sig-detail">أول ما ترصد درجة هتظهر هنا بالترتيب الزمني.</p>
+        ) : (
+          <ZBarChart
+            ariaLabel="نسبة كل امتحان مرصود بالترتيب الزمني"
+            max={100}
+            unit="%"
+            bars={chartExams.map((e) => {
+              const pct = getExamPct(e) || 0;
+              const subjName = subjects.find((s) => s.id === e.subjId)?.name || '';
+              return {
+                label: e.date ? e.date.slice(5).replace('-', '/') : '—',
+                value: pct,
+                display: `${pct}%`,
+                color: subjects.find((s) => s.id === e.subjId)?.color,
+                title: `${e.topic}${subjName ? ` · ${subjName}` : ''} · ${pct}%`
+              };
+            })}
+          />
+        )}
       </div>
 
       {auditDiagnostic && (

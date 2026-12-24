@@ -2060,6 +2060,7 @@ export const App: React.FC = () => {
             onOpenBreak={handleOpenBreak}
             onOpenManualSession={() => setIsManualSessionOpen(true)}
             quotes={quotes}
+            sessions={sessions}
           />
         )}
 

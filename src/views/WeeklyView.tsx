@@ -3,6 +3,7 @@ import { Subject, WeeklyTask, Session, ExamRecord, Lecture, ArchivedWeek, Change
 import { PastWeeksAnalytics } from '../components/PastWeeksAnalytics';
 import { DynamicScheduleBoard } from '../components/DynamicScheduleBoard';
 import { CalendarCheck, BarChart3 } from 'lucide-react';
+import { ZHero } from '../components/ZHero';
 
 interface WeeklyViewProps {
   tasks: WeeklyTask[];
@@ -50,27 +51,26 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
   const [activeSubTab, setActiveSubTab] = useState<'tasks' | 'history'>('tasks');
 
   return (
-    <section className="view-panel active">
-      {/* العنوان والتبديل */}
-      <div className="z-card" style={{ paddingBottom: 12 }}>
-        <div className="z-head" style={{ marginBottom: 10 }}>
-          <div>
-            <b style={{ fontSize: 15 }}>الجدول الأسبوعي والمهام</b>
-            <span style={{ display: 'block', marginTop: 2 }}>كل تعديل وتاريخ وإنجاز بيتحفظ تلقائي · حتى ١٥ خانة في اليوم</span>
+    <section className="view-panel active z-dash">
+      {/* العنوان والتبديل — نفس غلاف باقي الشاشات */}
+      <ZHero
+        tag="الجدول والمهام"
+        when="حتى ١٥ خانة في اليوم"
+        title="الجدول الأسبوعي والمهام"
+        sub="كل تعديل وتاريخ وإنجاز بيتحفظ تلقائي"
+        extra={
+          <div className="z-seg">
+            <button type="button" className={`z-seg-btn${activeSubTab === 'tasks' ? ' on' : ''}`} onClick={() => setActiveSubTab('tasks')}>
+              <CalendarCheck size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
+              الجدول والمهام
+            </button>
+            <button type="button" className={`z-seg-btn${activeSubTab === 'history' ? ' on' : ''}`} onClick={() => setActiveSubTab('history')}>
+              <BarChart3 size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
+              تحليلات سابقة
+            </button>
           </div>
-          <CalendarCheck size={18} style={{ color: 'var(--z-brand)' }} />
-        </div>
-        <div className="z-seg">
-          <button type="button" className={`z-seg-btn${activeSubTab === 'tasks' ? ' on' : ''}`} onClick={() => setActiveSubTab('tasks')}>
-            <CalendarCheck size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
-            الجدول والمهام
-          </button>
-          <button type="button" className={`z-seg-btn${activeSubTab === 'history' ? ' on' : ''}`} onClick={() => setActiveSubTab('history')}>
-            <BarChart3 size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
-            تحليلات سابقة
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {activeSubTab === 'tasks' && (
         <DynamicScheduleBoard

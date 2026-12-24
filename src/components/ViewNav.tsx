@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ViewTab } from '../types';
 import {
   LayoutDashboard,
@@ -21,6 +21,17 @@ interface ViewNavProps {
 
 export const ViewNav: React.FC<ViewNavProps> = ({ currentTab, onSelectTab }) => {
   const navRef = useRef<HTMLElement>(null);
+  const [isScrollable, setIsScrollable] = useState(false);
+
+  // هل فيه تابات برّه الشاشة؟ لو أيوة بنميل حواف الشريط عشان يبان إنه بيتسحب
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const check = () => setIsScrollable(nav.scrollWidth - nav.clientWidth > 6);
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
 
   // التاب النشط بيتوسّط الشريط تلقائياً، فاسمه بيبان كامل على الموبايل
   useEffect(() => {
@@ -35,7 +46,7 @@ export const ViewNav: React.FC<ViewNavProps> = ({ currentTab, onSelectTab }) => 
   }, [currentTab]);
 
   return (
-    <nav className="view-nav" aria-label="أقسام التطبيق" ref={navRef}>
+    <nav className={`view-nav${isScrollable ? ' is-scrollable' : ''}`} aria-label="أقسام التطبيق" ref={navRef}>
       <button
         className={`tab-btn ${currentTab === 'dashView' ? 'active' : ''}`}
         onClick={() => onSelectTab('dashView')}

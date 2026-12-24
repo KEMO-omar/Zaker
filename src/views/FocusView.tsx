@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Subject } from '../types';
+import { Subject, Session } from '../types';
+import { ZBarChart } from '../components/ZChart';
 import {
   Play,
   Pause,
@@ -30,6 +31,8 @@ interface FocusViewProps {
   onOpenBreak: () => void;
   onOpenManualSession?: () => void;
   quotes: string[];
+  /** جلسات المذاكرة — للرسم البياني لآخر ٧ أيام */
+  sessions?: Session[];
 }
 
 export const FocusView: React.FC<FocusViewProps> = ({
@@ -46,7 +49,8 @@ export const FocusView: React.FC<FocusViewProps> = ({
   onCancelSession,
   onOpenBreak,
   onOpenManualSession,
-  quotes
+  quotes,
+  sessions = []
 }) => {
   const [quoteIndex, setQuoteIndex] = useState(0);
   const [isRescueActive, setIsRescueActive] = useState<boolean>(false);
@@ -61,6 +65,23 @@ export const FocusView: React.FC<FocusViewProps> = ({
   }, [quotes]);
 
   const activeSubj = subjects.find((s) => s.id === activeSubjId) || subjects[0];
+
+  // آخر ٧ أيام تركيز — من نفس الجلسات اللي بتتحسب في كل الشاشات
+  const focusStartOfToday = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime();
+  const focusLast7 = Array.from({ length: 7 }).map((_, i) => {
+    const dayStart = focusStartOfToday - (6 - i) * 24 * 60 * 60 * 1000;
+    const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+    const mins = sessions
+      .filter((s) => {
+        const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
+        return ts >= dayStart && ts < dayEnd;
+      })
+      .reduce((sum, s) => sum + (s.minutes || 0), 0);
+    const d = new Date(dayStart);
+    return { label: `${d.getDate()}/${d.getMonth() + 1}`, mins, isToday: i === 6 };
+  });
+  const focusWeekMins = focusLast7.reduce((sum, d) => sum + d.mins, 0);
+  const focusActiveDays = focusLast7.filter((d) => d.mins > 0).length;
 
   const handleStartRescueSession = () => {
     setIsRescueActive(true);
@@ -195,6 +216,24 @@ export const FocusView: React.FC<FocusViewProps> = ({
       </div>
 
       {/* المادة */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>تركيزك آخر ٧ أيام</b>
+          <span>{(focusWeekMins / 60).toFixed(1)}h على {focusActiveDays} يوم</span>
+        </div>
+        <ZBarChart
+          ariaLabel="دقائق التركيز في كل يوم من آخر سبعة أيام"
+          unit="h"
+          bars={focusLast7.map((d) => ({
+            label: d.label,
+            value: d.mins,
+            display: d.mins > 0 ? (d.mins / 60).toFixed(1) : '—',
+            on: d.isToday,
+            title: `${d.label}: ${d.mins} دقيقة`
+          }))}
+        />
+      </div>
+
       <div className="z-card">
         <div className="z-head">
           <b>المادة</b>

@@ -1,5 +1,6 @@
 import { getExamPct, isPendingExam } from '../services/reportEngine';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { StudyReport } from '../components/StudyReport';
 import { Subject, Session, ExamRecord, OfficialExam, WeeklyTask, Lecture } from '../types';
 import { callAiChat } from '../services/api';
 import {
@@ -78,7 +79,18 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
     }
   ]);
   const [inputMsg, setInputMsg] = useState('');
-  const [showReport, setShowReport] = useState<boolean>(false);
+  const reportInput = useMemo(
+    () => ({
+      sessions,
+      subjects,
+      exams,
+      officialExams,
+      weeklyTasks,
+      completedTaskIds: Array.from(completedTaskIds || []),
+      lectures
+    }),
+    [sessions, subjects, exams, officialExams, weeklyTasks, completedTaskIds, lectures]
+  );
   const [isSending, setIsSending] = useState(false);
   const [directivesText, setDirectivesText] = useState(customAiInstructions);
   const [directivesSaved, setDirectivesSaved] = useState(false);
@@ -264,21 +276,14 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
         </div>
       )}
 
-      {/* التقرير الشامل */}
-      <div className="z-card">
-        <div className="z-head">
-          <b>التقرير الشامل</b>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <button className="z-link" onClick={() => setShowReport(!showReport)}>
-              {showReport ? 'اقفل ▲' : 'اقرأ كامل ▼'}
-            </button>
-            <button className="z-link" onClick={() => onSpeak(auditReport || aiMood.speech)}>صوت</button>
-          </div>
-        </div>
-        <div style={{ fontSize: 12.5, lineHeight: 1.85, color: 'var(--z-ink2)', whiteSpace: 'pre-wrap', maxHeight: showReport ? 460 : 96, overflowY: 'auto' }}>
-          {auditReport || 'لسه مفيش تقرير محفوظ. اضغط «حدّث التقرير» فوق والمراقب هيحلّل بياناتك ويطلع تقرير بالتفاصيل.'}
-        </div>
-      </div>
+      {/* التقرير الشامل — مكان واحد: أرقام + تحليل + تصدير */}
+      <StudyReport
+        input={reportInput}
+        text={auditReport}
+        isRefreshing={isAuditing}
+        onRefresh={onTriggerAudit}
+        onSpeak={onSpeak}
+      />
 
       {/* تعليمات كريم */}
       <div className="z-card">

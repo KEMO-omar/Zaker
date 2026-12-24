@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ZHero } from '../components/ZHero';
+import { ZBarChart } from '../components/ZChart';
 import { Subject, Lecture } from '../types';
 import {
   LECTURE_TRACKS,
@@ -122,6 +123,27 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
   const backlogSummary = useMemo(() => computeBacklogHoursSummary(lectures), [lectures]);
 
+  // المحاضرات الناقصة لكل مادة — من نفس بيانات المحاضرات
+  const subjectPending = useMemo(() => {
+    const pendingBySubj = new Map<string, number>();
+    const totalBySubj = new Map<string, number>();
+    lectures.forEach((l) => {
+      totalBySubj.set(l.subjId, (totalBySubj.get(l.subjId) || 0) + 1);
+      if (!l.isDone) pendingBySubj.set(l.subjId, (pendingBySubj.get(l.subjId) || 0) + 1);
+    });
+    return subjects
+      .map((s) => ({
+        id: s.id,
+        name: s.name,
+        short: s.name.split(' ').slice(0, 2).join(' '),
+        color: s.color,
+        pending: pendingBySubj.get(s.id) || 0,
+        total: totalBySubj.get(s.id) || 0
+      }))
+      .filter((r) => r.total > 0)
+      .sort((a, b) => b.pending - a.pending);
+  }, [lectures, subjects]);
+
   // Swap/Move lecture inside visible list (preserves track boundaries cleanly!)
   const moveLectureRelative = (lecId: string, direction: 'up' | 'down' | 'top') => {
     if (!onReorderLectures) return;
@@ -214,6 +236,26 @@ export const LecturesView: React.FC<LecturesViewProps> = ({
         big={{ value: `${pct}%`, label: 'نسبة إنجاز المحاضرات' }}
         side={{ value: `${doneCount}/${total}`, label: 'محاضرة مكتملة' }}
       />
+      {subjectPending.length > 0 && (
+        <div className="z-card">
+          <div className="z-head">
+            <b>الناقص لكل مادة</b>
+            <span>{pendingCount} محاضرة ناقصة من {total}</span>
+          </div>
+          <ZBarChart
+            ariaLabel="عدد المحاضرات الناقصة لكل مادة"
+            bars={subjectPending.map((r) => ({
+              label: r.short,
+              value: r.pending,
+              display: String(r.pending),
+              color: r.color,
+              title: `${r.name}: ناقص ${r.pending} من ${r.total}`
+            }))}
+          />
+          <p className="z-sig-detail" style={{ marginTop: 6 }}>الطول = عدد المحاضرات اللي لسه ما اتقفلتش.</p>
+        </div>
+      )}
+
       <div className="card" style={{ marginBottom: 16, padding: '18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
