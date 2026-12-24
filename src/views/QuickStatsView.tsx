@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { ZHero } from '../components/ZHero';
 import { Subject, Session, Lecture, WeeklyTask, OfficialExam } from '../types';
 import {
   computeBacklogHoursSummary,
@@ -95,9 +96,17 @@ export const QuickStatsView: React.FC<QuickStatsViewProps> = ({
   }, [officialExams, todayYmd]);
 
   return (
-    <section className="view-panel active">
+    <section className="view-panel active z-dash">
       <div style={{ maxWidth: 980, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Compact Read-Only Header */}
+        <ZHero
+          tag={`${todayProgressPct}% من هدف اليوم`}
+          tagColor={todayProgressPct >= 100 ? 'var(--z-good)' : 'var(--z-brand)'}
+          when={`تاريخ اليوم: ${todayYmd}`}
+          title="ملخص الإحصائيات السريع — قراءة فقط"
+          sub="شاشة للقراءة فقط: مفيش نماذج تعديل، وكل رقم فيها جاي من نفس مصدر بيانات اللوحة الكاملة."
+          big={{ value: `${streakStats.todayHours}`, label: 'ساعة مذاكرة النهاردة' }}
+          side={{ value: `${streakStats.currentStreakDays}`, label: 'يوم متتالي' }}
+        />
         <div
           className="card"
           style={{
@@ -109,22 +118,6 @@ export const QuickStatsView: React.FC<QuickStatsViewProps> = ({
             gap: 12
           }}
         >
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <Lock size={15} style={{ color: 'var(--accent-primary)' }} />
-              <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                ملخص الإحصائيات السريع — قراءة فقط
-              </h2>
-            </div>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
-              تاريخ اليوم: <span className="tabular" style={{ fontWeight: 700, color: 'var(--text-main)' }}>{todayYmd}</span>
-              {' · '}
-              رابط مباشر: <span className="tabular" style={{ color: 'var(--accent-secondary)' }}>?view=stats</span>
-              {' · '}
-              بدون نماذج تعديل
-            </p>
-          </div>
-
           {onNavigateFullApp && (
             <button
               type="button"

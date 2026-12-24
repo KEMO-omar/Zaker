@@ -1,168 +1,125 @@
 /* ==========================================================
    Zaker — Design tokens (light + dark)
    ----------------------------------------------------------
-   مش بيتفعّل غير لما التطبيق يحط data-mode="light" | "dark" على <html>.
-   لحد ما التوگل يتركب، الملف موجود ومش بيغيّر شكل حاجة.
+   المتغيّرات هنا هي أساس التصميم الجديد. بتتفعّل لما <html>
+   ياخد data-mode="light" | "dark" (useColorMode بيعمل ده).
+   الشاشات اللي لسه ما اتبنيتش على النظام الجديد بتفضل زي ما هي
+   لحد ما تتحوّل واحدة واحدة.
    ========================================================== */
 
 :root {
-  /* Type scale (1.25) */
-  --fs-2xs: 10.5px;
-  --fs-xs: 12px;
-  --fs-sm: 13.5px;
-  --fs-md: 15px;
-  --fs-lg: 17px;
-  --fs-xl: 21px;
-  --fs-2xl: 27px;
-  --fs-3xl: 34px;
-  --fs-4xl: 44px;
+  /* Type scale */
+  --z-2xs: 10.5px;
+  --z-xs: 11.5px;
+  --z-sm: 13px;
+  --z-md: 15px;
+  --z-lg: 17px;
+  --z-xl: 21px;
+  --z-2xl: 27px;
+  --z-3xl: 34px;
+  --z-4xl: 42px;
 
-  /* Spacing scale (4px base) */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
-  --s-7: 48px;
+  /* Spacing */
+  --z-s1: 4px;
+  --z-s2: 8px;
+  --z-s3: 12px;
+  --z-s4: 16px;
+  --z-s5: 22px;
+  --z-s6: 30px;
+  --z-s7: 44px;
 
-  --r-xs: 6px;
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 28px;
+  /* Radius */
+  --z-r-s: 10px;
+  --z-r-m: 14px;
+  --z-r-l: 20px;
+  --z-r-pill: 999px;
 
-  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.16);
-  --elev-2: 0 6px 18px -12px rgba(0, 0, 0, 0.5);
-  --elev-3: 0 18px 48px -28px rgba(0, 0, 0, 0.7);
+  /* Motion — motion limited to counting numbers and drawing charts once */
+  --z-dur: 220ms;
+  --z-dur-slow: 620ms;
+  --z-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --dur-fast: 120ms;
-  --dur: 200ms;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --z-font: 'Cairo', 'Segoe UI', system-ui, sans-serif;
 }
 
-/* ---------- Dark (الافتراضي الحالي) ---------- */
+/* ---------- Dark: مذاكرة بالليل ---------- */
 html[data-mode='dark'] {
-  --surface-0: #0d1113;
-  --surface-1: #141b1e;
-  --surface-2: #1a2428;
-  --surface-3: #223035;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --ink: #eef3f4;
-  --ink-2: #a9bcc0;
-  --ink-3: #74898e;
-  --brand: #56c2a6;
-  --brand-ink: #04211b;
-  --info: #63b3ed;
-  --warn: #f0b429;
-  --bad: #ef5350;
-  --good: #22c55e;
-  --brand-soft: rgba(86, 194, 166, 0.14);
-  --warn-soft: rgba(240, 180, 41, 0.14);
-  --bad-soft: rgba(239, 83, 80, 0.14);
-  --good-soft: rgba(34, 197, 94, 0.14);
-  --chart-grid: rgba(255, 255, 255, 0.07);
+  color-scheme: dark;
+  --z-bg: #0a0f14;
+  --z-card: #111a21;
+  --z-card2: #16232c;
+  --z-line: rgba(255, 255, 255, 0.08);
+  --z-line2: rgba(255, 255, 255, 0.16);
+  --z-ink: #eef4f7;
+  --z-ink2: #9db0bb;
+  --z-ink3: #6d8290;
+  --z-brand: #4fd1b0;
+  --z-brand-ink: #04211b;
+  --z-brand-soft: rgba(79, 209, 176, 0.14);
+  --z-glow: 0 0 40px rgba(79, 209, 176, 0.16);
+  --z-grid: rgba(255, 255, 255, 0.07);
+  --z-info: #63b3ed;
+  --z-good: #4ade80;
+  --z-warn: #f0b429;
+  --z-bad: #ff6b6b;
+  --z-good-soft: rgba(74, 222, 128, 0.14);
+  --z-warn-soft: rgba(240, 180, 41, 0.14);
+  --z-bad-soft: rgba(255, 107, 107, 0.14);
+  --z-elev: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-/* ---------- Light (مصمّم، مش معكوس) ---------- */
+/* ---------- Light: ورقة مذاكرة ---------- */
 html[data-mode='light'] {
-  --surface-0: #f6f8f7;
-  --surface-1: #ffffff;
-  --surface-2: #f0f4f2;
-  --surface-3: #e6ecea;
-  --line: rgba(16, 32, 30, 0.1);
-  --line-strong: rgba(16, 32, 30, 0.2);
-  --ink: #0f1a18;
-  --ink-2: #4a5b58;
-  --ink-3: #6d7f7c;
-  --brand: #0f8a70;
-  --brand-ink: #ffffff;
-  --info: #1667a8;
-  --warn: #a86400;
-  --bad: #c62828;
-  --good: #16794a;
-  --brand-soft: rgba(15, 138, 112, 0.1);
-  --warn-soft: rgba(168, 100, 0, 0.1);
-  --bad-soft: rgba(198, 40, 40, 0.1);
-  --good-soft: rgba(22, 121, 74, 0.1);
-  --chart-grid: rgba(16, 32, 30, 0.08);
-  --elev-1: 0 1px 2px rgba(16, 32, 30, 0.08);
-  --elev-2: 0 8px 22px -16px rgba(16, 32, 30, 0.35);
-  --elev-3: 0 22px 52px -34px rgba(16, 32, 30, 0.45);
+  color-scheme: light;
+  --z-bg: #f7f5f0;
+  --z-card: #ffffff;
+  --z-card2: #f2efe8;
+  --z-line: rgba(20, 30, 25, 0.1);
+  --z-line2: rgba(20, 30, 25, 0.18);
+  --z-ink: #141c19;
+  --z-ink2: #5b6b64;
+  --z-ink3: #7d8b84;
+  --z-brand: #0f8a70;
+  --z-brand-ink: #ffffff;
+  --z-brand-soft: rgba(15, 138, 112, 0.1);
+  --z-glow: 0 12px 30px -22px rgba(15, 138, 112, 0.55);
+  --z-grid: rgba(20, 30, 25, 0.08);
+  --z-info: #0b6fa8;
+  --z-good: #178048;
+  --z-warn: #a86400;
+  --z-bad: #c0392b;
+  --z-good-soft: rgba(23, 128, 72, 0.1);
+  --z-warn-soft: rgba(168, 100, 0, 0.1);
+  --z-bad-soft: rgba(192, 57, 43, 0.1);
+  --z-elev: 0 1px 2px rgba(20, 30, 25, 0.08);
 }
 
-/* ---------- أول ما التوجل يتركب، دي الأساسيات ---------- */
 html[data-mode] body {
-  background: var(--surface-0);
-  color: var(--ink);
+  background: var(--z-bg);
+  color: var(--z-ink);
 }
 
-html[data-mode] .card,
-html[data-mode] .stat-metric-card {
-  background: var(--surface-1);
-  border-color: var(--line);
-  box-shadow: var(--elev-2);
-}
-
-html[data-mode] .app-header {
-  background: color-mix(in srgb, var(--surface-0) 88%, transparent);
-  border-bottom-color: var(--line);
-}
-
-html[data-mode] .view-nav {
-  background: var(--surface-1);
-  border-color: var(--line);
-}
-
-html[data-mode] .tab-btn {
-  color: var(--ink-2);
-}
-html[data-mode] .tab-btn.active {
-  background: var(--brand-soft);
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
-}
-
-html[data-mode] .stat-metric-num,
-html[data-mode] .card-title,
-html[data-mode] .brand-title {
-  color: var(--ink);
-}
-html[data-mode] .stat-metric-sub,
-html[data-mode] .card-header {
-  color: var(--ink-2);
-}
-
-html[data-mode] .week-chart {
-  background:
-    linear-gradient(to top, var(--chart-grid) 1px, transparent 1px) 0 0 / 100% 25%,
-    var(--surface-2);
-}
-html[data-mode] .week-chart-fill {
-  background: linear-gradient(180deg, var(--info), color-mix(in srgb, var(--info) 55%, transparent));
-}
-html[data-mode] .week-chart-fill.met {
-  background: linear-gradient(180deg, var(--brand), color-mix(in srgb, var(--brand) 55%, transparent));
-}
-html[data-mode] .week-chart-col.is-today {
-  background: var(--brand-soft);
-  outline: 1px solid color-mix(in srgb, var(--brand) 45%, transparent);
-}
-
-html[data-mode] .btn {
-  border-color: var(--line);
-  color: var(--ink);
-}
-html[data-mode] .btn-primary {
-  background: var(--brand);
-  color: var(--brand-ink);
-  border-color: transparent;
-}
-html[data-mode] .input-field,
-html[data-mode] select.input-field,
-html[data-mode] textarea {
-  background: var(--surface-2);
-  border-color: var(--line);
-  color: var(--ink);
+/* ---------- جسر المتغيّرات القديمة على النظام الجديد ----------
+   الشاشات اللي لسه بتستخدم --bg-surface / --text-main بتتلوّن
+   صح في الفاتح والغامق من غير ما تتغيّر ولا سطر في كل شاشة. */
+html[data-mode],
+html[data-mode] body,
+body[data-mode] {
+  --bg-primary: var(--z-bg);
+  --bg-surface: var(--z-card);
+  --bg-elevated: var(--z-card2);
+  --border-subtle: var(--z-line);
+  --border-active: color-mix(in srgb, var(--z-brand) 45%, transparent);
+  --accent-primary: var(--z-brand);
+  --accent-secondary: var(--z-info);
+  --accent-glow: var(--z-brand-soft);
+  --text-main: var(--z-ink);
+  --text-muted: var(--z-ink2);
+  --text-faint: var(--z-ink3);
+  --danger: var(--z-bad);
+  --danger-bg: var(--z-bad-soft);
+  --warning: var(--z-warn);
+  --warning-bg: var(--z-warn-soft);
+  --success: var(--z-good);
+  --success-bg: var(--z-good-soft);
 }

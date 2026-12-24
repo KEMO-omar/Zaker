@@ -51,80 +51,23 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
 
   return (
     <section className="view-panel active">
-      {/* Clean Single Top Header & Segmented Switcher */}
-      <div
-        style={{
-          marginBottom: 14,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 10,
-              background: 'var(--accent-glow)',
-              color: 'var(--accent-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0
-            }}
-          >
-            <CalendarCheck size={18} />
-          </div>
+      {/* العنوان والتبديل */}
+      <div className="z-card" style={{ paddingBottom: 12 }}>
+        <div className="z-head" style={{ marginBottom: 10 }}>
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)', margin: 0, lineHeight: 1.25 }}>
-              الجدول الأسبوعي والمهام
-            </h2>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
-              كل التعديلات والتبديلات والتواريخ والإنجاز تُحفظ تلقائياً حتى 15 خانة يومياً
-            </p>
+            <b style={{ fontSize: 15 }}>الجدول الأسبوعي والمهام</b>
+            <span style={{ display: 'block', marginTop: 2 }}>كل تعديل وتاريخ وإنجاز بيتحفظ تلقائي · حتى ١٥ خانة في اليوم</span>
           </div>
+          <CalendarCheck size={18} style={{ color: 'var(--z-brand)' }} />
         </div>
-
-        <div
-          style={{
-            display: 'inline-flex',
-            gap: 4,
-            padding: 4,
-            background: 'var(--bg-surface)',
-            borderRadius: 10,
-            border: '1px solid var(--border-subtle)'
-          }}
-        >
-          <button
-            type="button"
-            className={`btn btn-sm ${activeSubTab === 'tasks' ? 'btn-primary' : ''}`}
-            onClick={() => setActiveSubTab('tasks')}
-            style={{
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-              border: activeSubTab === 'tasks' ? undefined : 'none',
-              background: activeSubTab === 'tasks' ? undefined : 'transparent'
-            }}
-          >
-            <CalendarCheck size={14} />
-            <span>الجدول والمهام</span>
+        <div className="z-seg">
+          <button type="button" className={`z-seg-btn${activeSubTab === 'tasks' ? ' on' : ''}`} onClick={() => setActiveSubTab('tasks')}>
+            <CalendarCheck size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
+            الجدول والمهام
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${activeSubTab === 'history' ? 'btn-primary' : ''}`}
-            onClick={() => setActiveSubTab('history')}
-            style={{
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-              border: activeSubTab === 'history' ? undefined : 'none',
-              background: activeSubTab === 'history' ? undefined : 'transparent'
-            }}
-          >
-            <BarChart3 size={14} />
-            <span>تحليلات الأسابيع السابقة</span>
+          <button type="button" className={`z-seg-btn${activeSubTab === 'history' ? ' on' : ''}`} onClick={() => setActiveSubTab('history')}>
+            <BarChart3 size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
+            تحليلات سابقة
           </button>
         </div>
       </div>

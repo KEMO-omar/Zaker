@@ -1,9 +1,9 @@
 import { getExamPct, isPendingExam } from '../services/reportEngine';
 import React from 'react';
-import { Subject, Session, Exemption, ExamRecord, WeeklyTask, Lecture, ArchivedWeek } from '../types';
+import { Subject, Session, Exemption, ExamRecord, WeeklyTask, Lecture, ArchivedWeek, OfficialExam } from '../types';
 import { Visualizer } from '../components/Visualizer';
 import { PastWeeksAnalytics } from '../components/PastWeeksAnalytics';
-import { computeBacklogHoursSummary } from '../utils/scheduleEngine';
+import { computeBacklogHoursSummary, computeStudyStreakStats } from '../utils/scheduleEngine';
 import {
   Clock,
   Calendar,
@@ -39,6 +39,7 @@ interface DashboardViewProps {
   completedTaskIds: Set<string | number>;
   lectures?: Lecture[];
   archivedWeeks?: ArchivedWeek[];
+  officialExams?: OfficialExam[];
   customAiInstructions: string;
   onSaveCustomInstructions: (text: string) => void;
   onStartFocus: (subjId: string) => void;
@@ -55,6 +56,15 @@ interface DashboardViewProps {
     score: number;
     reason: string;
     speech: string;
+    signals?: Array<{
+      id: string;
+      label: string;
+      value: string;
+      detail: string;
+      points: number;
+      max: number;
+      tone: 'good' | 'warn' | 'bad' | 'neutral';
+    }>;
   };
   vizMode: 'spiral' | 'gauge' | 'bars';
   onVizModeChange: (mode: 'spiral' | 'gauge' | 'bars') => void;
@@ -69,6 +79,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   completedTaskIds,
   lectures = [],
   archivedWeeks = [],
+  officialExams = [],
   customAiInstructions,
   onSaveCustomInstructions,
   onStartFocus,
@@ -85,6 +96,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [directivesText, setDirectivesText] = React.useState(customAiInstructions);
   const [saveStatus, setSaveStatus] = React.useState<string | null>(null);
+  const [whyOpen, setWhyOpen] = React.useState<boolean>(() => {
+    try { return localStorage.getItem('kareem_mood_why_v1') === '1'; } catch { return false; }
+  });
+  React.useEffect(() => {
+    try { localStorage.setItem('kareem_mood_why_v1', whyOpen ? '1' : '0'); } catch {}
+  }, [whyOpen]);
 
   React.useEffect(() => {
     setDirectivesText(customAiInstructions);
@@ -238,6 +255,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setTimeout(() => setSaveStatus(null), 3000);
   };
 
+  const streakStats = React.useMemo(() => computeStudyStreakStats(sessions), [sessions]);
+
   const backlogSummary = React.useMemo(
     () => computeBacklogHoursSummary(lectures, weeklyTasks, completedTaskIds),
     [lectures, weeklyTasks, completedTaskIds]
@@ -251,443 +270,478 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     backlogSummary.homeworkQuestionsTotal > 0 ? `${backlogSummary.homeworkQuestionsTotal} سؤال واجب` : ''
   ].filter(Boolean).join(' + ');
 
+  /* ---------- إضافات اللوحة الجديدة (كلها من نفس البيانات والحسابات) ---------- */
+  const prevWeekStart = startOfWeek - 7 * 24 * 60 * 60 * 1000;
+  let prevWeekMins = 0;
+  sessions.forEach((s) => {
+    const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
+    if (ts >= prevWeekStart && ts < startOfWeek) prevWeekMins += s.minutes || 0;
+  });
+  const prevWeekHours = (prevWeekMins / 60).toFixed(1);
+  const weekDelta = Number(((weekMins - prevWeekMins) / 60).toFixed(1));
+
+  const todayDay = weekDays[diffToSaturday];
+  const isTaskDone = (id: string | number) => completedTaskIds.has(id) || completedTaskIds.has(String(id));
+  const todayTasks = weeklyTasks
+    .filter((t) => t.dayId === todayDay.id)
+    .sort((a, b) => (a.slotIndex ?? 99) - (b.slotIndex ?? 99));
+  const openTodayTasks = todayTasks.filter((t) => !isTaskDone(t.id));
+  const nextTask = openTodayTasks[0];
+  const afterNext = openTodayTasks.slice(1, 3);
+  const heroSubj = subjects.find((s) => s.id === (nextTask?.subjId || prioritySubjId));
+  const heroSubjId = heroSubj?.id || prioritySubjId;
+  const heroSubjName = heroSubj?.name || prioritySubjName;
+  const heroColor = heroSubj?.color || 'var(--z-brand)';
+  const todayClock = `${Math.floor(todayMins / 60)}:${String(Math.round(todayMins % 60)).padStart(2, '0')}`;
+  const maxDayMins = Math.max(6 * 60, ...weekDays.map((d) => d.mins));
+  const bestDay = weekDays.reduce((best, d) => (d.mins > best.mins ? d : best), weekDays[0]);
+  const stripDates = weekDays.map((_, i) => new Date(startOfWeek + i * 86400000).getDate());
+
+  const parseEndMins = (t?: string) => {
+    if (!t) return null;
+    const m = t.match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+    return m ? parseInt(m[3], 10) * 60 + parseInt(m[4], 10) : null;
+  };
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const nextEnd = nextTask ? parseEndMins(nextTask.time) : null;
+  const nextOverdue = nextEnd !== null && nextEnd < nowMins;
+
+  let heroTag: string;
+  let heroTitle: string;
+  let heroSub: string;
+  if (nextTask) {
+    const rest = afterNext.length
+      ? `بعدها: ${afterNext.map((t) => t.text).join(' · ')}`
+      : 'آخر مهمة مفتوحة في جدول النهاردة';
+    heroTag = nextOverdue ? `متأخر · ${heroSubjName}` : `التالي · ${heroSubjName}`;
+    heroTitle = nextTask.text;
+    heroSub = nextOverdue && nextTask.time
+      ? `معادها ${nextTask.time} وعدّى — لسه مفتوحة · ${rest}`
+      : rest;
+  } else if (todayTasks.length > 0) {
+    heroTag = `النهاردة · مكتمل`;
+    heroTitle = `خلصت جدول النهاردة (${todayTasks.length} مهمة)`;
+    heroSub = pendingTasksCount > 0
+      ? `فاضل ${pendingTasksCount} مهمة في جدول الأسبوع — تقدر تنقل واحدة للنهاردة`
+      : 'مفيش مهام مفتوحة في جدول الأسبوع';
+  } else {
+    heroTag = `أولويتك الآن · ${heroSubjName}`;
+    heroTitle = `ابدأ في ${heroSubjName}`;
+    heroSub = `مفيش مهمة متسجلة في جدول النهاردة · ${prioritySubjName} أقل مادة في نسبة التقدم لهدفها`;
+  }
+
+  const gradedExams = exams.filter((e) => !isPendingExam(e) && getExamPct(e) !== null);
+  const pendingExams = exams.filter((e) => isPendingExam(e));
+  const recentGraded = gradedExams.slice(-9);
+  const subjColor = (subjId?: string) => subjects.find((s) => s.id === subjId)?.color || 'var(--z-brand)';
+
+  const upcomingOfficial = (officialExams || [])
+    .filter((e) => !!e.date)
+    .map((e) => ({ ...e, ts: new Date(`${e.date}T00:00:00`).getTime() }))
+    .filter((e) => e.ts >= startOfToday - 86400000)
+    .sort((a, b) => a.ts - b.ts)
+    .slice(0, 3);
+  const fmtDay = (ts: number) => new Date(ts).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  const daysTo = (ts: number) => Math.round((ts - startOfToday) / 86400000);
+  const cssVar = (color: string) => ({ ['--c' as any]: color }) as React.CSSProperties;
+
   return (
-    <section className="view-panel active">
-      {/* Live Dynamic Backlog & Quick Rescue Banner */}
-      <div style={{
-        marginBottom: 18,
-        padding: '14px 20px',
-        borderRadius: 14,
-        background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(245, 158, 11, 0.10))',
-        border: '1px solid rgba(239, 68, 68, 0.35)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 14
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(239, 68, 68, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--danger)', flexShrink: 0 }}>
-            <ShieldAlert size={22} />
+    <section className="view-panel active z-dash">
+      {/* شريط أيام الأسبوع — النهاردة محدّد */}
+      <div className="z-strip">
+        {weekDays.map((wd, idx) => (
+          <div key={wd.id} className={`z-day${idx === diffToSaturday ? ' on' : ''}`}>
+            <span>{wd.short}</span>
+            <b className="tabular">{stripDates[idx]}</b>
+            <span className={`z-day-dot${wd.mins > 0 ? ' has' : ''}`} />
           </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <strong style={{ fontSize: 15, fontWeight: 800, color: 'var(--text-main)' }}>
-                {undoneLecturesCount > 0
-                  ? `🚨 موقف التنفيذ الحي: متبقي ${undoneLecturesCount} محاضرة و ${pendingTasksCount} مهمة جدول`
-                  : `✅ جدول المحاضرات مكتمل (${pendingTasksCount} مهمة جدول متبقية)`}
-              </strong>
-              <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: 'rgba(239, 68, 68, 0.2)', color: 'var(--danger)', fontWeight: 700 }}>
-                بيانات لحظية مباشرة ⚡
-              </span>
-            </div>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0', lineHeight: 1.5 }}>
-              يا دكتور كريم: متبقي <strong className="tabular">{undonePlatformCount}</strong> محاضرة منصة (<strong className="tabular">{backlogSummary.lecturesTotalHours} ساعة</strong>) و <strong className="tabular">{undoneCenterCount}</strong> حصة سنتر
-              {hwPartsText ? <> · واجب متراكم: <strong className="tabular">{hwPartsText}</strong></> : null}
-              ، وأولويتك الزمنية الآن هي <strong>{prioritySubjName}</strong>. ابدأ بـ 25 دقيقة فوراً!
-            </p>
+        ))}
+      </div>
+
+      {/* التالي — أهم حاجة في الشاشة */}
+      <div className="z-hero">
+        <div className="z-row">
+          <span className="z-tag" style={cssVar(heroColor)}>{heroTag}</span>
+          <span className="z-hero-when">
+            {nextTask?.time
+              ? nextTask.time
+              : nextTask?.category === 'center'
+                ? 'سنتر'
+                : nextTask?.category === 'platform'
+                  ? 'منصة'
+                  : `${openTodayTasks.length} مهمة مفتوحة`}
+          </span>
+        </div>
+        <h2>{heroTitle}</h2>
+        <p className="z-hero-sub">{heroSub}</p>
+        <div className="z-hero-time">
+          <div className="z-timer">
+            <b className="tabular">{todayClock}</b>
+            <span>مذاكرة النهاردة</span>
+          </div>
+          <div className="z-goal">
+            <b className="tabular">{todayHours}h</b>
+            <span>من هدف 6 ساعات · {todayPct}%</span>
           </div>
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            className="btn btn-sm"
-            onClick={() => onStartFocus(prioritySubjId)}
-            style={{
-              background: 'linear-gradient(90deg, #ef4444, #f59e0b)',
-              color: '#fff',
-              borderColor: 'transparent',
-              fontWeight: 800,
-              fontSize: 13,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 16px',
-              borderRadius: 8,
-              boxShadow: '0 4px 14px rgba(239, 68, 68, 0.3)'
-            }}
-          >
-            <Zap size={15} fill="currentColor" />
-            <span>ابدأ جلسة إنقاذ (25 دقيقة) في {prioritySubjName} ⚡</span>
+        <div className="z-bar">
+          <i style={{ width: `${Math.max(todayPct, todayMins > 0 ? 3 : 0)}%` }} />
+        </div>
+        <div className="z-cta">
+          <button className="z-btn" onClick={() => onStartFocus(heroSubjId)}>
+            <Play size={15} fill="currentColor" />
+            <span>ابدأ {heroSubjName}</span>
           </button>
-        </div>
-      </div>
-
-      {/* 4 Core Counters Grid + Quick Action */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-        {/* 1. Today Counter */}
-        <div className="stat-metric-card" style={{ borderTop: '3px solid var(--accent-primary)' }}>
-          <div className="stat-metric-header">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Clock size={15} style={{ color: 'var(--accent-primary)' }} />
-              <strong style={{ color: 'var(--text-main)', fontSize: 13 }}>طاقة وإنجاز اليوم</strong>
-            </span>
-            <span className="tabular" style={{ color: 'var(--accent-primary)', fontWeight: 800 }}>{todayPct}%</span>
-          </div>
-          <div className="stat-metric-num tabular" style={{ color: 'var(--accent-primary)', fontSize: 30 }}>{todayHours}h</div>
-          <div className="stat-metric-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>الهدف اليومي: <strong className="tabular">6 ساعات</strong></span>
-            <span className="tabular" style={{ color: 'var(--text-muted)' }}>{todaySessionsCount} جلسات</span>
-          </div>
-          <div className="stat-progress-bar">
-            <div className="stat-progress-fill" style={{ width: `${todayPct}%`, background: 'var(--accent-primary)' }} />
-          </div>
-        </div>
-
-        {/* 2. Full Week Counter */}
-        <div className="stat-metric-card" style={{ borderTop: '3px solid var(--accent-secondary)' }}>
-          <div className="stat-metric-header">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Calendar size={15} style={{ color: 'var(--accent-secondary)' }} />
-              <strong style={{ color: 'var(--text-main)', fontSize: 13 }}>عداد الأسبوع كله</strong>
-            </span>
-            <span className="tabular" style={{ color: 'var(--accent-secondary)', fontWeight: 800 }}>{weekPct}%</span>
-          </div>
-          <div className="stat-metric-num tabular" style={{ color: 'var(--accent-secondary)', fontSize: 30 }}>{weekHours}h</div>
-          <div className="stat-metric-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>الهدف الأسبوعي: <strong className="tabular">35 ساعة</strong></span>
-            <span className="tabular" style={{ color: 'var(--text-muted)' }}>{weekSessionsCount} جلسات</span>
-          </div>
-          <div className="stat-progress-bar">
-            <div className="stat-progress-fill" style={{ width: `${weekPct}%`, background: 'var(--accent-secondary)' }} />
-          </div>
-        </div>
-
-        {/* 3. Full Month Counter */}
-        <div className="stat-metric-card" style={{ borderTop: '3px solid #a78bfa' }}>
-          <div className="stat-metric-header">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <CalendarDays size={15} style={{ color: '#a78bfa' }} />
-              <strong style={{ color: 'var(--text-main)', fontSize: 13 }}>عداد الشهر كله</strong>
-            </span>
-            <span className="tabular" style={{ color: '#a78bfa', fontWeight: 800 }}>{monthPct}%</span>
-          </div>
-          <div className="stat-metric-num tabular" style={{ color: '#a78bfa', fontSize: 30 }}>{monthHours}h</div>
-          <div className="stat-metric-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>معدل اليوم: <strong className="tabular">{monthDailyAvgHours}h</strong></span>
-            <span className="tabular" style={{ color: 'var(--text-muted)' }}>{monthSessionsCount} جلسة</span>
-          </div>
-          <div className="stat-progress-bar">
-            <div className="stat-progress-fill" style={{ width: `${monthPct}%`, background: '#a78bfa' }} />
-          </div>
-        </div>
-
-        {/* 4. All-Time Cumulative Counter */}
-        <div className="stat-metric-card" style={{ borderTop: '3px solid #f59e0b', background: 'linear-gradient(180deg, rgba(245, 158, 11, 0.04), var(--bg-surface))' }}>
-          <div className="stat-metric-header">
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Trophy size={15} style={{ color: '#f59e0b' }} />
-              <strong style={{ color: 'var(--text-main)', fontSize: 13 }}>من أول مرة ذاكرت</strong>
-            </span>
-            <span className="tabular" style={{ color: '#f59e0b', fontSize: 11, fontWeight: 700 }}>إجمالي تراكمي</span>
-          </div>
-          <div className="stat-metric-num tabular" style={{ color: '#f59e0b', fontSize: 30 }}>{allTimeHours}h</div>
-          <div className="stat-metric-sub" style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>إجمالي الجلسات: <strong className="tabular">{totalSessionsCount}</strong></span>
-            <span>الأيام النشطة: <strong className="tabular">{totalActiveDays} يوم</strong></span>
-          </div>
-          <div className="stat-metric-sub" style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>
-            بداية رحلة الطب: {firstSessionDateFormatted}
-          </div>
-        </div>
-      </div>
-
-      {/* 7-Day Weekly Breakdown Strip */}
-      <div className="card" style={{ marginTop: 16, padding: '16px 20px', border: '1px solid var(--border-subtle)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <TrendingUp size={16} style={{ color: 'var(--accent-primary)' }} />
-            <h3 style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              توزيع ساعات الأسبوع يوماً بيوم (السبت - الجمعة)
-            </h3>
-            <span className="tabular" style={{ fontSize: 12, color: 'var(--accent-primary)', background: 'var(--bg-elevated)', padding: '2px 8px', borderRadius: 4 }}>
-              المجموع: {weekHours} ساعة
-            </span>
-          </div>
-
           {onOpenManualSession && (
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={onOpenManualSession}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12 }}
-            >
-              <Plus size={14} />
-              <span>تسجيل جلسة يدوية سريعة</span>
+            <button className="z-btn ghost" onClick={onOpenManualSession}>
+              <Plus size={15} />
+              <span>سجّل جلسة</span>
             </button>
           )}
         </div>
+      </div>
 
-        <div className="week-chart" role="img" aria-label="توزيع ساعات الأسبوع يوماً بيوم">
+      {/* الأرقام الأساسية */}
+      <div className="z-stats">
+        <div className="z-stat">
+          <span>النهاردة</span>
+          <b className="tabular">{todayHours}<em>h</em></b>
+          <i>{todayPct}% من 6h · {todaySessionsCount} جلسة</i>
+        </div>
+        <div className="z-stat">
+          <span>الأسبوع</span>
+          <b className="tabular">{weekHours}<em>h</em></b>
+          <i>{weekPct}% من 35h · {weekSessionsCount} جلسة</i>
+        </div>
+        <div className="z-stat">
+          <span>الشهر</span>
+          <b className="tabular">{monthHours}<em>h</em></b>
+          <i>{monthPct}% من {monthTarget}h · معدل {monthDailyAvgHours}h/يوم</i>
+        </div>
+        <div className="z-stat">
+          <span>كله في كله</span>
+          <b className="tabular">{allTimeHours}<em>h</em></b>
+          <i>{totalSessionsCount} جلسة · {totalActiveDays} يوم نشاط</i>
+        </div>
+      </div>
+
+      <div className="z-chips">
+        <span>
+          سلسلة <b className="tabular">{streakStats.currentStreakDays}</b> يوم مذاكرة
+        </span>
+        <span>
+          أطول سلسلة <b className="tabular">{streakStats.longestStreakDays}</b> يوم
+        </span>
+        <span>
+          أيام نشاط <b className="tabular">{streakStats.totalActiveDays}</b>
+        </span>
+        <span>
+          متوسط الجلسة <b className="tabular">{avgSessionMins}</b> دقيقة
+        </span>
+      </div>
+
+      {/* ساعات آخر ٧ أيام */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>ساعات آخر ٧ أيام</b>
+          <span>الأعلى: {bestDay.short} {bestDay.mins > 0 ? `${(bestDay.mins / 60).toFixed(1)}h` : '—'}</span>
+        </div>
+        <div className="z-chart" role="img" aria-label="ساعات المذاكرة في أيام الأسبوع السبعة">
+          <div className="z-gl" style={{ bottom: '33%' }} />
+          <div className="z-gl" style={{ bottom: '66%' }} />
           {weekDays.map((wd, idx) => {
-            const isTodayDay = idx === diffToSaturday;
             const hours = wd.mins / 60;
-            const goal = 6;
-            const barPct = Math.max(Math.min((hours / goal) * 100, 100), hours > 0 ? 6 : 0);
-            const metGoal = hours >= goal;
-
+            const h = Math.max(Math.round((wd.mins / maxDayMins) * 100), wd.mins > 0 ? 6 : 3);
             return (
-              <div key={wd.id} className={`week-chart-col${isTodayDay ? ' is-today' : ''}`}>
-                <div className="week-chart-hours tabular">{hours > 0 ? hours.toFixed(1) : '—'}</div>
-                <div className="week-chart-track">
-                  <div
-                    className={`week-chart-fill${metGoal ? ' met' : ''}`}
-                    style={{ height: `${barPct}%` }}
-                    title={`${wd.name}: ${hours.toFixed(1)} ساعة`}
-                  />
-                </div>
-                <div className="week-chart-day">{wd.short || wd.name}</div>
+              <div key={wd.id} className={`z-col${idx === diffToSaturday ? ' on' : ''}`} title={`${wd.name}: ${hours.toFixed(1)} ساعة`}>
+                <em>{wd.mins > 0 ? hours.toFixed(1) : '—'}</em>
+                <u style={{ height: `${h}%` }} />
               </div>
             );
           })}
         </div>
+        <div className="z-days">
+          {weekDays.map((wd) => (
+            <div key={wd.id}>{wd.short}</div>
+          ))}
+        </div>
+        <div className="z-wow">
+          <div>
+            <span>الأسبوع ده</span>
+            <b className="tabular">{weekHours}h</b>
+          </div>
+          <div>
+            <span>الأسبوع اللي فات</span>
+            <b className="tabular">{prevWeekHours}h</b>
+          </div>
+          <div>
+            <span>الفرق</span>
+            <b className={`tabular ${weekDelta >= 0 ? 'z-up' : 'z-dn'}`}>
+              {weekDelta >= 0 ? '+' : '−'}{Math.abs(weekDelta)}h
+            </b>
+          </div>
+        </div>
       </div>
 
-      {/* AI Supervisor Card */}
-      <div className="ai-supervisor-card" style={{ marginTop: 24 }}>
-        <div className="ai-card-top-row">
-          <div className="ai-identity-block">
-            <div className="ai-mood-badge-wrap">
-              <div className="ai-mood-avatar">
-                <Bot size={28} style={{ color: 'var(--accent-primary)' }} />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="ai-mood-pill">
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-primary)', display: 'inline-block' }} />
-                    {aiMood.label}
-                  </span>
-                  <span className="ai-mood-score tabular">رضا المراقب: {aiMood.score}%</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>رصد حي ومتابعة</span>
+      {/* المواد: النهاردة مقابل الهدف اليومي */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>المواد النهاردة / الهدف</b>
+          <button className="z-link" onClick={onOpenEditSubjects}>تعديل الأهداف</button>
+        </div>
+        {subjects.map((s) => {
+          const totalMins = Math.round(subjTimes[s.id] || 0);
+          const target = s.targetMinutes || 120;
+          const todayMinsForSubj = sessions.reduce((sum, se) => {
+            const ts = se.tsStart || (se.date ? new Date(se.date).getTime() : 0);
+            if (ts < startOfToday) return sum;
+            if (Array.isArray(se.entries) && se.entries.length > 0) {
+              const slice = (se.minutes || 0) / se.entries.length;
+              return sum + se.entries.filter((en) => en.subj === s.id).length * slice;
+            }
+            return se.subjId === s.id ? sum + (se.minutes || 0) : sum;
+          }, 0);
+          const mins = Math.round(todayMinsForSubj);
+          const pct = Math.min(Math.round((mins / target) * 100), 100);
+          return (
+            <div key={s.id} className="z-subj" style={cssVar(s.color)}>
+              <div className="z-row">
+                <div className="z-subj-name">
+                  <i />
+                  <span>{s.name}</span>
+                  {s.notebookUrl && (
+                    <a href={s.notebookUrl} target="_blank" rel="noopener noreferrer" className="z-link" title={`فتح دفتر ${s.name} في NotebookLM`}>
+                      NotebookLM ↗
+                    </a>
+                  )}
                 </div>
-                <div className="ai-mood-reason">{aiMood.reason}</div>
+                <div className="z-subj-num">
+                  <b className="tabular">{(mins / 60).toFixed(1)}h</b> / {(target / 60).toFixed(1)}h
+                </div>
+              </div>
+              <div className="z-track">
+                <i style={{ width: `${pct}%` }} />
+              </div>
+              <div className="z-mini">
+                <span>{pct}% من هدف النهاردة</span>
+                <span className="tabular">إجمالي {(totalMins / 60).toFixed(1)}h</span>
               </div>
             </div>
-          </div>
-
-          <div className="ai-card-actions">
-            <button className="btn btn-sm btn-speak" onClick={onSpeakAi} title="استمع إلى صوت المراقب الأكاديمي">
-              <Volume2 size={13} />
-              <span>استمع للمراقب</span>
-            </button>
-            <button className="btn btn-sm" onClick={onOpenInterrogation} style={{ borderColor: 'var(--danger)', color: 'var(--danger)', fontWeight: 700 }}>
-              <AlertTriangle size={13} />
-              <span>مساءلة المتراكمات (منصات/سناتر)</span>
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={onTriggerAudit} style={{ fontWeight: 700 }}>
-              <Zap size={13} />
-              <span>التقرير الشامل للوقت والأداء</span>
-            </button>
-            <button className="btn btn-sm" onClick={onOpenAiSchedule} style={{ borderColor: 'rgba(56, 189, 248, 0.4)', color: 'var(--accent-secondary)', fontWeight: 700 }}>
-              <Clock size={13} />
-              <span>جدول الساعات المتبقية</span>
-            </button>
-            <button className="btn btn-sm" onClick={() => onNavigateToView('aiSupervisorView')} style={{ fontWeight: 600 }}>
-              <span>مركز التحكم</span>
-              <ArrowUpRight size={12} />
+          );
+        })}
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--z-line)' }}>
+          <div className="z-row" style={{ marginBottom: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--z-ink2)' }}>أوامرك المباشرة للمراقب:</span>
+            <button className="z-btn" style={{ flex: '0 0 auto', padding: '5px 12px', fontSize: 11.5 }} onClick={handleSaveDirectives}>
+              حفظ
             </button>
           </div>
-        </div>
-
-        {/* Live Emotional Speech Box */}
-        <div className="ai-speech-bubble">
-          <div className="speech-text" style={{ fontSize: 14, lineHeight: 1.7 }}>
-            {aiMood.speech}
-          </div>
-        </div>
-
-        {/* HUD Summary Grid */}
-        <div className="ai-hud-grid">
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">حالة اليوم والمود</span>
-            <span className="ai-hud-val" style={{ color: 'var(--accent-primary)', fontSize: 14 }}>
-              {aiMood.score < 0 ? 'بيحمّل بياناتك…' : aiMood.label}
-            </span>
-          </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">المادة الأحق بالبدء الآن</span>
-            <span className="ai-hud-val" style={{ color: 'var(--warning)', fontSize: 14 }}>
-              {prioritySubjName}
-            </span>
-          </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">الوقت المفقود اليوم</span>
-            <span className="ai-hud-val tabular" style={{ color: wastedMins > 180 ? 'var(--danger)' : 'var(--text-main)', fontSize: 14 }}>
-              {wastedHours}h ({wastedMins}m)
-            </span>
-          </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">
-              {aiMood.score < 0 ? 'الامتحانات' : `متوسط الامتحانات (${examPcts.length} امتحان مرصود${pendingExamsCount > 0 ? ` · ${pendingExamsCount} لم تُرصد` : ''})`}
-            </span>
-            <span className="ai-hud-val tabular" style={{ color: examPcts.length === 0 ? 'var(--text-muted)' : avgExamPct >= 95 ? 'var(--success)' : 'var(--danger)', fontSize: 14 }}>
-              {aiMood.score < 0
-                ? 'بيحمّل…'
-                : examPcts.length === 0
-                  ? 'لسه مفيش درجات'
-                  : `${avgExamPct}% ${avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}`}
-            </span>
-          </div>
+          <textarea
+            className="kareem-directives-textarea"
+            style={{ width: '100%', minHeight: 56, fontSize: 12, borderRadius: 10, padding: 10, border: '1px solid var(--z-line)' }}
+            value={directivesText}
+            onChange={(e) => setDirectivesText(e.target.value)}
+            placeholder="اكتب للمراقب كيف يعاتبك وبأي لهجة يتكلم..."
+          />
+          {saveStatus && <div style={{ fontSize: 11, color: 'var(--z-good)', marginTop: 4, fontWeight: 700 }}>{saveStatus}</div>}
         </div>
       </div>
 
-      {/* Main Grid: Visualizer & Subject Distribution */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 24, marginTop: 24 }}>
-        {/* Left: Study Distribution & Targets */}
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Target size={16} style={{ color: 'var(--accent-primary)' }} />
-              <span>توزيع مذاكرة المواد والهدف اليومي</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-sm" onClick={onOpenEditSubjects} style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Sliders size={12} />
-                <span>تعديل الأهداف</span>
-              </button>
-              <button
-                className="btn btn-sm btn-primary"
-                onClick={() => onStartFocus(prioritySubjId)}
-                style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}
-              >
-                <Play size={11} fill="currentColor" />
-                <span>بدء {prioritySubjName}</span>
-              </button>
-            </div>
+      <div className="z-two">
+        {/* الامتحانات */}
+        <div className="z-card">
+          <div className="z-head">
+            <b>الامتحانات</b>
+            <span>{examPcts.length} مرصود · {pendingExamsCount} لم تُرصد</span>
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
-            {subjects.map((s) => {
-              const totalMins = Math.round(subjTimes[s.id] || 0);
-              const target = s.targetMinutes || 120;
-              // هدف المادة يومي، فبنقارن بمذاكرة النهاردة مش بالإجمالي
-              const todayMinsForSubj = sessions.reduce((sum, se) => {
-                const ts = se.tsStart || (se.date ? new Date(se.date).getTime() : 0);
-                if (ts < startOfToday) return sum;
-                if (Array.isArray(se.entries) && se.entries.length > 0) {
-                  const slice = (se.minutes || 0) / se.entries.length;
-                  return sum + se.entries.filter((en) => en.subj === s.id).length * slice;
-                }
-                return se.subjId === s.id ? sum + (se.minutes || 0) : sum;
-              }, 0);
-              const mins = Math.round(todayMinsForSubj);
-              const pct = Math.min(Math.round((mins / target) * 100), 100);
-              const hours = (mins / 60).toFixed(1);
-              const targetHours = (target / 60).toFixed(1);
-
+          <div className="z-row" style={{ alignItems: 'flex-end' }}>
+            <div className="z-big">
+              <b className="tabular">{examPcts.length ? `${avgExamPct}%` : '—'}</b>
+              <span>{examPcts.length === 0 ? 'لسه مفيش درجات' : avgExamPct >= 95 ? 'أوائل (فوق 95%)' : 'تحت هدف 95%'}</span>
+            </div>
+            <button className="z-link" onClick={() => onNavigateToView('examsView')}>كل الامتحانات ↗</button>
+          </div>
+          <div className="z-scores">
+            {recentGraded.map((e) => {
+              const pct = getExamPct(e) || 0;
               return (
-                <div key={s.id} style={{ background: 'var(--bg-elevated)', padding: '12px 16px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: s.color }} />
-                      <strong style={{ fontSize: 14, color: 'var(--text-main)' }}>{s.name}</strong>
-                      {s.notebookUrl && (
-                        <a
-                          href={s.notebookUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={`فتح دفتر ${s.name} في Google NotebookLM`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            fontSize: 11,
-                            padding: '2px 7px',
-                            borderRadius: 4,
-                            background: 'rgba(56, 189, 248, 0.1)',
-                            color: 'var(--accent-secondary)',
-                            border: '1px solid rgba(56, 189, 248, 0.25)',
-                            textDecoration: 'none',
-                            fontWeight: 600
-                          }}
-                        >
-                          <BookOpen size={11} />
-                          <span>NotebookLM ↗</span>
-                        </a>
-                      )}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      <strong className="tabular" style={{ color: 'var(--text-main)' }}>{hours}h</strong> النهاردة من {targetHours}h ({pct}%)
-                      <span style={{ opacity: 0.75 }}> · إجمالي {(totalMins / 60).toFixed(1)}h</span>
-                    </div>
-                  </div>
-                  <div className="stat-progress-bar" style={{ height: 6 }}>
-                    <div className="stat-progress-fill" style={{ width: `${pct}%`, background: s.color }} />
-                  </div>
+                <div key={e.id} className="z-score" style={cssVar(subjColor(e.subjId))} title={`${e.topic || e.subjName || ''} · ${pct}%`}>
+                  <u style={{ height: `${Math.max(8, Math.round(pct * 0.42))}px` }} />
+                  <span className="tabular">{pct}%</span>
                 </div>
               );
             })}
-          </div>
-
-          {/* Quick Directives Inline Box */}
-          <div style={{ marginTop: 20, padding: 14, background: 'rgba(255, 255, 255, 0.02)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
-                أوامرك المباشرة للمراقب الأكاديمي:
-              </span>
-              <button className="btn btn-sm btn-primary" onClick={handleSaveDirectives} style={{ padding: '3px 8px', fontSize: 11 }}>
-                حفظ الأوامر
-              </button>
-            </div>
-            <textarea
-              className="kareem-directives-textarea"
-              style={{ minHeight: 60, fontSize: 12 }}
-              value={directivesText}
-              onChange={(e) => setDirectivesText(e.target.value)}
-              placeholder="اكتب للمراقب كيف يعاتبك وبأي لهجة يتكلم..."
-            />
-            {saveStatus && (
-              <div style={{ fontSize: 11, color: 'var(--success)', marginTop: 4, fontWeight: 700 }}>
-                {saveStatus}
+            {pendingExams.slice(0, 3).map((e) => (
+              <div key={e.id} className="z-score pending" title={`${e.topic || e.subjName || ''} · لم تُرصد`}>
+                <u style={{ height: 34 }} />
+                <span>—</span>
               </div>
-            )}
+            ))}
           </div>
+          {recentGraded.length === 0 && pendingExams.length === 0 && (
+            <p style={{ fontSize: 11, color: 'var(--z-ink3)', margin: '8px 0 0' }}>مفيش امتحانات متسجلة لسه.</p>
+          )}
         </div>
 
-        {/* Right: Visualizer */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div className="card-header">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Activity size={16} style={{ color: 'var(--accent-secondary)' }} />
-              <span>مخطط الساعات البصري</span>
-            </div>
-            <div style={{ display: 'flex', gap: 4 }}>
-              <button
-                className={`btn btn-sm ${vizMode === 'spiral' ? 'btn-primary' : ''}`}
-                onClick={() => onVizModeChange('spiral')}
-                style={{ padding: '2px 8px', fontSize: 11 }}
-              >
-                حلزوني
-              </button>
-              <button
-                className={`btn btn-sm ${vizMode === 'gauge' ? 'btn-primary' : ''}`}
-                onClick={() => onVizModeChange('gauge')}
-                style={{ padding: '2px 8px', fontSize: 11 }}
-              >
-                دائري
-              </button>
-              <button
-                className={`btn btn-sm ${vizMode === 'bars' ? 'btn-primary' : ''}`}
-                onClick={() => onVizModeChange('bars')}
-                style={{ padding: '2px 8px', fontSize: 11 }}
-              >
-                أعمدة
-              </button>
+        {/* المتراكمات */}
+        <div className="z-card">
+          <div className="z-head">
+            <b>ضغط المتراكمات</b>
+            <span>بيانات لحظية</span>
+          </div>
+          <div className="z-press">
+            <div className="z-press-ic"><ShieldAlert size={18} /></div>
+            <div style={{ flex: 1 }}>
+              <b className="tabular">{undoneLecturesCount} محاضرة ناقصة</b>
+              <p>
+                <b className="tabular">{undonePlatformCount}</b> منصة ({backlogSummary.lecturesTotalHours} ساعة) ·{' '}
+                <b className="tabular">{undoneCenterCount}</b> سنتر · <b className="tabular">{pendingTasksCount - backlogSummary.backlogTasksCount}</b> مهمة في جدول الأسبوع و<b className="tabular">{backlogSummary.backlogTasksCount}</b> في المتراكم
+                {hwPartsText ? <> · واجب: <b className="tabular">{hwPartsText}</b></> : null}
+              </p>
             </div>
           </div>
-
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 320 }}>
-            <Visualizer
-              sessions={sessions}
-              subjects={subjects}
-              mode={vizMode}
-              onModeChange={onVizModeChange}
-              totalStudyMinutes={todayMins}
-            />
+          <div className="z-cta">
+            <button className="z-btn" onClick={() => onStartFocus(prioritySubjId)}>
+              <Zap size={14} fill="currentColor" />
+              <span>إنقاذ 25 دقيقة · {prioritySubjName}</span>
+            </button>
+            <button className="z-btn ghost" onClick={onOpenInterrogation}>
+              <span>مساءلة</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Quick Access to Dedicated All-Time Study Consistency Matrix */}
+      {/* أقرب امتحانات رسمية */}
+      {upcomingOfficial.length > 0 && (
+        <div className="z-card">
+          <div className="z-head">
+            <b>أقرب امتحانات رسمية</b>
+            <span>من جدولك</span>
+          </div>
+          {upcomingOfficial.map((e, i) => {
+            const d = daysTo(e.ts);
+            return (
+              <div key={e.id} className="z-tl">
+                <span className={`z-dot${i > 0 ? ' g' : ''}`} />
+                <div>
+                  <b>{e.title} — {subjects.find((s) => s.id === e.subjId)?.name || e.subjId}</b>
+                  <span>
+                    {fmtDay(e.ts)} · {e.period}
+                    {d === 0 ? ' · النهاردة' : d === 1 ? ' · بكرة' : ` · بعد ${d} يوم`}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* المراقب الأكاديمي — بيتبني في المرحلة اللي بعدها */}
+{/* المراقب — مزاج محسوب من إشارات حقيقية، و"ليه؟" بالأرقام */}
+      <div className="z-card z-mood">
+        <div className="z-row">
+          <div className="z-mood-id">
+            <span className="z-mood-av">{aiMood.score < 0 ? '\u23f3' : aiMood.avatar}</span>
+            <div>
+              <b>{aiMood.score < 0 ? 'بيقرأ بياناتك' : aiMood.label}</b>
+              <span>
+                رضا المراقب <strong className="tabular">{aiMood.score < 0 ? '—' : `${aiMood.score}%`}</strong>
+              </span>
+            </div>
+          </div>
+          <button className="z-link" onClick={() => setWhyOpen(!whyOpen)}>
+            {whyOpen ? 'اقفل ليه؟ ▲' : 'ليه؟ ▼'}
+          </button>
+        </div>
+        <div className="z-mood-bar">
+          <i style={{ width: `${Math.max(aiMood.score, 0)}%` }} />
+        </div>
+        <p className="z-mood-why">{aiMood.reason}</p>
+
+        {whyOpen && (
+          <div className="z-signals">
+            {(aiMood.signals || []).map((sig) => {
+              const pct = sig.max > 0 ? Math.round((sig.points / sig.max) * 100) : 0;
+              const col =
+                sig.tone === 'good' ? 'var(--z-good)' : sig.tone === 'warn' ? 'var(--z-warn)' : sig.tone === 'bad' ? 'var(--z-bad)' : 'var(--z-ink3)';
+              return (
+                <div key={sig.id} className="z-sig">
+                  <div className="z-row">
+                    <span className="z-sig-label">{sig.label}</span>
+                    <span className="tabular" style={{ color: col, fontWeight: 800, fontSize: 11 }}>
+                      {sig.points} من {sig.max}
+                    </span>
+                  </div>
+                  <div className="z-sig-val">{sig.value}</div>
+                  <div className="z-track" style={{ height: 5 }}>
+                    <i style={{ width: `${pct}%`, background: col }} />
+                  </div>
+                  <div className="z-sig-detail">{sig.detail}</div>
+                </div>
+              );
+            })}
+            {!(aiMood.signals || []).length && (
+              <p className="z-sig-detail">لسه بيحسب الإشارات من بياناتك…</p>
+            )}
+          </div>
+        )}
+
+        {aiMood.speech && <div className="z-speech">{aiMood.speech}</div>}
+
+        <div className="z-mood-actions">
+          <button className="z-btn ghost" onClick={onSpeakAi}>
+            <Volume2 size={14} />
+            <span>استمع</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenInterrogation}>
+            <AlertTriangle size={14} />
+            <span>مساءلة</span>
+          </button>
+          <button className="z-btn ghost" onClick={onTriggerAudit}>
+            <Zap size={14} />
+            <span>التقرير الشامل</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenAiSchedule}>
+            <Clock size={14} />
+            <span>جدول الساعات</span>
+          </button>
+          <button className="z-btn ghost" onClick={() => onNavigateToView('aiSupervisorView')}>
+            <ArrowUpRight size={14} />
+            <span>مركز التحكم</span>
+          </button>
+        </div>
+      </div>
+
+      {/* المخطط البصري */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>مخطط الساعات البصري</b>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {(['spiral', 'gauge', 'bars'] as const).map((m) => (
+              <button
+                key={m}
+                className="z-link"
+                onClick={() => onVizModeChange(m)}
+                style={{ opacity: vizMode === m ? 1 : 0.55, fontWeight: vizMode === m ? 900 : 700 }}
+              >
+                {m === 'spiral' ? 'حلزوني' : m === 'gauge' ? 'دائري' : 'أعمدة'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+          <Visualizer
+            sessions={sessions}
+            subjects={subjects}
+            mode={vizMode}
+            onModeChange={onVizModeChange}
+            totalStudyMinutes={todayMins}
+          />
+        </div>
+      </div>
+
+{/* Quick Access to Dedicated All-Time Study Consistency Matrix */}
       <div className="card" style={{
         marginTop: 24,
         marginBottom: 16,
@@ -732,8 +786,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <span>فتح المصفوفة الكبرى لجميع الأيام ↗</span>
         </button>
       </div>
-
-      {/* Advanced Visual Stats & Past Weeks Deep Dive (35-Day Heatmap Kept Intact as Requested) */}
+{/* Advanced Visual Stats & Past Weeks Deep Dive (35-Day Heatmap Kept Intact as Requested) */}
       <div>
         <PastWeeksAnalytics
           sessions={sessions}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getExamPct, isPendingExam } from './services/reportEngine';
 import {
   Subject,
@@ -98,6 +98,10 @@ import {
 } from './components/Modals';
 
 import { DashboardView } from './views/DashboardView';
+import { HarvestView } from './views/HarvestView';
+import { computeAchievements } from './services/achievements';
+import { computeSupervisorMood, SupervisorMood } from './services/moodEngine';
+import { useColorMode } from './hooks/useColorMode';
 import { AISupervisorView } from './views/AISupervisorView';
 import { WeeklyView } from './views/WeeklyView';
 import { LecturesView } from './views/LecturesView';
@@ -114,10 +118,15 @@ export const App: React.FC = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('view') === 'stats') return 'quickStatsView';
+      if (params.get('view') === 'harvest') return 'harvestView';
+      const direct = params.get('view');
+      const tabs: ViewTab[] = ['dashView', 'aiSupervisorView', 'weeklyView', 'lecturesView', 'examsView', 'focusView', 'wastedView', 'logView', 'allTimeHeatmapView', 'quickStatsView', 'harvestView'];
+      if (direct && (tabs as string[]).includes(direct)) return direct as ViewTab;
     } catch {}
     return 'dashView';
   });
   const [theme, setTheme] = useState<ThemeType>('default');
+  const { mode: colorMode, toggle: toggleColorMode } = useColorMode();
   const [vizMode, setVizMode] = useState<'spiral' | 'gauge' | 'bars'>('spiral');
 
   // Core Data with instant LocalStorage caching
@@ -231,18 +240,14 @@ export const App: React.FC = () => {
   const sessionStartTimeRef = useRef<number | null>(null);
 
   // AI Watchdog & Mood State
-  const [aiMood, setAiMood] = useState<{
-    avatar: string;
-    label: string;
-    score: number;
-    reason: string;
-    speech: string;
-  }>({
+  const achievements = useMemo(() => computeAchievements(sessions, exams), [sessions, exams]);
+  const [aiMood, setAiMood] = useState<SupervisorMood>({
     avatar: '⏳',
     label: 'بيقرأ بياناتك',
     score: -1,
     reason: 'لسه بيحمّل بياناتك من السحابة',
-    speech: ''
+    speech: '',
+    signals: []
   });
   const [auditReport, setAuditReport] = useState<string>('');
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
@@ -564,6 +569,14 @@ export const App: React.FC = () => {
     localStorage.setItem('kareem_theme', theme);
   }, [theme]);
 
+  // رابط مباشر لمركز التنبيهات (?panel=notifications)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('panel') === 'notifications') setIsNotificationCenterOpen(true);
+    } catch {}
+  }, []);
+
   // Dynamically calculate supervisor mood from real activity & inactivity streak across subjects
   useEffect(() => {
     if (!dbLoaded) return;
@@ -574,9 +587,18 @@ export const App: React.FC = () => {
       const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
       if (ts >= startOfToday) todayMins += s.minutes || 0;
     });
-    const dynamicMood = calculateDynamicSupervisorMood(sessions, exams, todayMins);
-    setAiMood(dynamicMood);
-  }, [sessions, exams, dbLoaded]);
+    setAiMood(
+      computeSupervisorMood({
+        sessions,
+        exams,
+        weeklyTasks,
+        completedTaskIds,
+        lectures,
+        subjects,
+        nowMs: Date.now()
+      })
+    );
+  }, [sessions, exams, weeklyTasks, completedTaskIds, lectures, subjects, dbLoaded]);
 
   // Live helper returning current snapshot input
   const getLiveStudyInput = useCallback((overrides?: Partial<LiveStudyInput>): LiveStudyInput => ({
@@ -829,8 +851,7 @@ export const App: React.FC = () => {
 
       // Case 3: الأسبوع الحالي مفيهوش مهام مولّدة.
       // ممنوع التوليد التلقائي هنا — كان بيولّد جدول جديد ويكتبه في قاعدة البيانات
-      // مع كل فتحة للتطبيق (الفحص ده بيشتغل كل 5 دقايق). التوليد بقى بإجراء صريح
-      // من زر "توليد جدول الأسبوع" في البورد.
+      // مع كل فتحة للتطبيق. التوليد بقى بإجراء صريح من زر "توليد جدول الأسبوع" في البورد.
       // (الأرشفة وتوليد الأسبوع الجديد يوم السبت زي ما هي في Case 2)
     };
 
@@ -921,8 +942,17 @@ export const App: React.FC = () => {
     setAuditReport(analysis);
 
     // Dynamic supervisor mood directly calculated from real sessions, exams, and inactivity
-    const dynamicMood = calculateDynamicSupervisorMood(sessions, exams, snap.todayStudyMins);
-    setAiMood(dynamicMood);
+    setAiMood(
+      computeSupervisorMood({
+        sessions,
+        exams,
+        weeklyTasks,
+        completedTaskIds,
+        lectures,
+        subjects,
+        nowMs: Date.now()
+      })
+    );
 
     setIsAuditing(false);
   };
@@ -1798,6 +1828,8 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         hasPendingSync={hasPendingSync}
         isInstalled={isInstalled}
+        colorMode={colorMode}
+        onToggleColorMode={toggleColorMode}
       />
 
       <main className="container">
@@ -1889,6 +1921,7 @@ export const App: React.FC = () => {
             completedTaskIds={completedTaskIds}
             lectures={lectures}
             archivedWeeks={archivedWeeks}
+            officialExams={officialExams}
             customAiInstructions={customAiInstructions}
             onSaveCustomInstructions={handleSaveCustomInstructions}
             onStartFocus={(subjId) => {
@@ -2069,6 +2102,19 @@ export const App: React.FC = () => {
             }}
           />
         )}
+        {/* VIEW 11: ثمرة المجهود — تقارير الفترات الحقيقية */}
+        {currentTab === 'harvestView' && (
+          <HarvestView
+            sessions={sessions}
+            subjects={subjects}
+            exams={exams}
+            weeklyTasks={weeklyTasks}
+            completedTaskIds={completedTaskIds}
+            lectures={lectures}
+            changelog={changelog}
+          />
+        )}
+
         {/* VIEW 10: READ-ONLY QUICK STATS SCREEN (?view=stats) */}
         {currentTab === 'quickStatsView' && (
           <QuickStatsView
@@ -2228,6 +2274,7 @@ export const App: React.FC = () => {
 
       <NotificationCenterModal
         isOpen={isNotificationCenterOpen}
+        achievements={achievements}
         onClose={() => setIsNotificationCenterOpen(false)}
         notifications={notifications}
         prefs={notificationPrefs}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ZHero } from '../components/ZHero';
 import { Session, Subject } from '../types';
 import {
   History,
@@ -45,22 +46,18 @@ export const LogView: React.FC<LogViewProps> = ({
   const totalHours = (totalMinutes / 60).toFixed(1);
 
   return (
-    <section className="view-panel active">
+    <section className="view-panel active z-dash">
       {/* Top Banner */}
+      <ZHero
+        tag={`${sessions.length} جلسة مسجلة`}
+        when="كل جلسة مذاكرة صافية محفوظة بتفاصيلها"
+        title="سجل إنجازات وجلسات المذاكرة"
+        sub="كل جلسة مسجلة بتاريخها ومادتها ومدتها — من غير أي تعديل يدوي على الأرقام."
+        big={{ value: `${totalHours}h`, label: 'ساعات مذاكرة تراكمية' }}
+        side={{ value: `${sessions.length}`, label: 'جلسة مسجلة' }}
+      />
       <div className="card" style={{ marginBottom: 20 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <History size={20} style={{ color: 'var(--accent-primary)' }} />
-              <span>سجل إنجازات وجلسات المذاكرة</span>
-              <span className="tabular" style={{ fontSize: 13, color: 'var(--accent-primary)', background: 'var(--bg-elevated)', padding: '2px 10px', borderRadius: 'var(--radius-full)' }}>
-                {sessions.length} جلسة مسجلة ({totalHours} ساعة تراكمية)
-              </span>
-            </h2>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.5 }}>
-              كافة جلسات المذاكرة الصافية مسجلة ومحفوظة بتفاصيلها وتاريخها.
-            </p>
-          </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {onOpenAllTimeMatrix && (
               <button

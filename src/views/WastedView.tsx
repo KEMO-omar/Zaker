@@ -1,5 +1,6 @@
 import React from 'react';
 import { Exemption, Session } from '../types';
+import { ZHero } from '../components/ZHero';
 import {
   Hourglass,
   Plus,
@@ -65,26 +66,24 @@ export const WastedView: React.FC<WastedViewProps> = ({
   const remainingPct = Math.max(100 - (studyPct + exemptPct + sleepPct + wastedPct), 0);
 
   return (
-    <section className="view-panel active">
+    <section className="view-panel active z-dash">
       {/* Upper Status Banner */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 14 }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Hourglass size={20} style={{ color: 'var(--danger)' }} />
-              <span>معادلة الـ 24 ساعة وحساب الوقت الضائع</span>
-            </h2>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6, maxWidth: 640, lineHeight: 1.6 }}>
-              الـ 24 ساعة ملكك بالكامل. نطرح منها 7 ساعات نوم + ساعات الدروس والمدرسة المعتمدة + ساعات مذاكرتك الصافية = فاقدك الحقيقي بالدقيقة.
-            </p>
-          </div>
-
-          <button className="btn btn-primary btn-sm" onClick={onOpenExemptionModal}>
-            <Plus size={14} />
+      <ZHero
+        tag={wastedMins >= 240 ? 'فاقد عالي النهاردة' : 'تحت السيطرة'}
+        tagColor={wastedMins >= 240 ? 'var(--z-bad)' : 'var(--z-good)'}
+        when="من أول اليوم لحد دلوقتي"
+        title="معادلة الـ 24 ساعة وحساب الوقت الضائع"
+        sub="الـ24 ساعة ملكك بالكامل: نطرح منها 7 ساعات نوم + ساعات الدروس والمدرسة المعتمدة + ساعات مذاكرتك الصافية = فاقدك الحقيقي بالدقيقة."
+        big={{ value: `${wastedHours}h`, label: 'وقت ضائع النهاردة' }}
+        side={{ value: `${studyHours}h`, label: 'مذاكرة صافية' }}
+        cta={
+          <button className="z-btn" onClick={onOpenExemptionModal}>
+            <Plus size={15} />
             <span>تسجيل إعفاء جديد (مدرسة / درس)</span>
           </button>
-        </div>
-
+        }
+      />
+      <div className="card" style={{ marginBottom: 20 }}>
         {/* 24-Hour Visual Segmented Bar */}
         <div style={{ marginTop: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>

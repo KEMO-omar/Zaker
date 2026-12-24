@@ -10,8 +10,11 @@ import {
   FileDown,
   CloudUpload,
   Bell,
-  WifiOff
+  WifiOff,
+  Moon,
+  Sun
 } from 'lucide-react';
+import type { ColorMode } from '../hooks/useColorMode';
 
 interface HeaderProps {
   currentTab: ViewTab;
@@ -37,6 +40,8 @@ interface HeaderProps {
   isOnline?: boolean;
   hasPendingSync?: boolean;
   isInstalled?: boolean;
+  colorMode: ColorMode;
+  onToggleColorMode: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -58,7 +63,9 @@ export const Header: React.FC<HeaderProps> = ({
   isBackingUp = false,
   isOnline = true,
   hasPendingSync = false,
-  isInstalled = false
+  isInstalled = false,
+  colorMode,
+  onToggleColorMode
 }) => {
   const allHours = Math.floor(allTimeMinutes / 60);
   const allMins = Math.round(allTimeMinutes % 60);
@@ -189,6 +196,17 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       </div>
+
+      <button
+        id="colorModeToggle"
+        className="z-mode-toggle"
+        onClick={onToggleColorMode}
+        title={colorMode === 'dark' ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}
+        aria-label={colorMode === 'dark' ? 'التبديل للوضع النهاري' : 'التبديل للوضع الليلي'}
+      >
+        {colorMode === 'dark' ? <Moon size={13} /> : <Sun size={13} />}
+        <span>{colorMode === 'dark' ? 'الوضع الليلي' : 'الوضع النهاري'}</span>
+      </button>
 
       <div className="header-actions">
         {/* Smart Notifications & Check-ins Bell */}

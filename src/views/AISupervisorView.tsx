@@ -38,6 +38,15 @@ interface AISupervisorViewProps {
     avatar: string;
     label: string;
     score: number;
+    signals?: Array<{
+      id: string;
+      label: string;
+      value: string;
+      detail: string;
+      points: number;
+      max: number;
+      tone: 'good' | 'warn' | 'bad' | 'neutral';
+    }>;
     reason: string;
     speech: string;
   };
@@ -69,6 +78,7 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
     }
   ]);
   const [inputMsg, setInputMsg] = useState('');
+  const [showReport, setShowReport] = useState<boolean>(false);
   const [isSending, setIsSending] = useState(false);
   const [directivesText, setDirectivesText] = useState(customAiInstructions);
   const [directivesSaved, setDirectivesSaved] = useState(false);
@@ -171,230 +181,198 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
   };
 
   return (
-    <section className="view-panel active">
-      {/* Top Banner */}
-      <div className="card" style={{ background: 'linear-gradient(135deg, var(--bg-surface), var(--bg-elevated))', marginBottom: 24, border: '1px solid var(--border-subtle)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={{
-              width: 54,
-              height: 54,
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--accent-glow)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent-primary)'
-            }}>
-              <Bot size={28} />
-            </div>
+    <section className="view-panel active z-dash">
+      {/* المراقب: مزاج محسوب وإشاراته */}
+      <div className="z-hero">
+        <div className="z-row">
+          <div className="z-mood-id">
+            <span className="z-mood-av">{aiMood.score < 0 ? '⏳' : aiMood.avatar}</span>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text-main)' }}>
-                  المراقب الأكاديمي الحصري لكريم عمر
-                </h2>
-                <span className="ai-mood-pill">
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-primary)', display: 'inline-block' }} />
-                  {aiMood.label}
-                </span>
-                <span className="ai-mood-score tabular">رضا المراقب: {aiMood.score}%</span>
-              </div>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-                {aiMood.reason} | المستهدف: أوائل الجمهورية والطب البشري
-              </p>
+              <b>{aiMood.score < 0 ? 'بيقرأ بياناتك' : aiMood.label}</b>
+              <span>
+                رضا المراقب <strong className="tabular">{aiMood.score < 0 ? '—' : `${aiMood.score}%`}</strong>
+              </span>
             </div>
           </div>
+          <span className="z-hero-when">المستهدف: أوائل الجمهورية</span>
+        </div>
 
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button className="btn btn-sm" onClick={onOpenInterrogation} style={{ borderColor: 'var(--danger)', color: 'var(--danger)', fontWeight: 700 }}>
-              <AlertTriangle size={13} />
-              <span>جلسة مساءلة المتراكمات</span>
-            </button>
-            <button className="btn btn-primary" onClick={onTriggerAudit} disabled={isAuditing}>
-              {isAuditing ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <RefreshCw size={13} className="animate-spin" />
-                  <span>جاري التحليل...</span>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Zap size={13} />
-                  <span>فحص وتحديث التقرير الشامل</span>
-                </div>
-              )}
-            </button>
-            <button className="btn" onClick={onOpenSchedule}>
-              <Clock size={13} />
-              <span>جدول الساعات المتبقية</span>
-            </button>
-            <button className="btn btn-speak" onClick={() => onSpeak(auditReport || aiMood.speech)}>
-              <Volume2 size={13} />
-              <span>استمع للتقرير صوتياً</span>
-            </button>
-          </div>
+        <div className="z-mood-bar">
+          <i style={{ width: `${Math.max(aiMood.score, 0)}%` }} />
+        </div>
+        <p className="z-hero-sub">{aiMood.reason}</p>
+
+        <div className="z-cta" style={{ flexWrap: 'wrap' }}>
+          <button className="z-btn" onClick={onTriggerAudit} disabled={isAuditing}>
+            {isAuditing ? <RefreshCw size={14} className="animate-spin" /> : <Zap size={14} />}
+            <span>{isAuditing ? 'بيحلّل…' : 'حدّث التقرير'}</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenInterrogation}>
+            <AlertTriangle size={14} />
+            <span>مساءلة المتراكمات</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenSchedule}>
+            <Clock size={14} />
+            <span>جدول الساعات</span>
+          </button>
+          <button className="z-btn ghost" onClick={() => onSpeak(auditReport || aiMood.speech)}>
+            <Volume2 size={14} />
+            <span>استمع</span>
+          </button>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 24 }}>
-        {/* Left: Detailed Audit Report & Directives */}
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Sparkles size={16} style={{ color: 'var(--accent-primary)' }} />
-              <span>التقرير الشامل للتوازن الزمني والأداء العام (مباشر)</span>
-            </div>
-            <button className="btn btn-sm btn-speak" onClick={() => onSpeak(auditReport || aiMood.speech)}>
-              <Volume2 size={13} />
-              <span>قراءة صوتية</span>
-            </button>
-          </div>
-
-          <div style={{
-            background: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-md)',
-            padding: 20,
-            fontSize: 14,
-            lineHeight: 1.8,
-            color: 'var(--text-main)',
-            maxHeight: 460,
-            overflowY: 'auto',
-            whiteSpace: 'pre-wrap'
-          }}>
-            {auditReport || `جاري إعداد التقرير اللحظي... اضغط زر "فحص وتحديث التقرير الشامل" بالأعلى لاستدعاء المراقب فورياً.`}
-          </div>
-
-          {/* Karim's Explicit Directives Box */}
-          <div style={{ marginTop: 20, padding: 16, background: 'rgba(255, 255, 255, 0.02)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Pencil size={14} style={{ color: 'var(--accent-primary)' }} />
-                <strong style={{ fontSize: 13, color: 'var(--text-main)' }}>
-                  تعليمات وقواعد كريم الصريحة للمراقب الذكي:
-                </strong>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {directivesSaved && (
-                  <span style={{ fontSize: 11, color: 'var(--success)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle2 size={12} />
-                    <span>تم الإلزام</span>
+      {/* الإشارات الستة — "ليه؟" مفتوحة على طول هنا */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>ليه المزاج كده؟</b>
+          <span>{(aiMood.signals || []).length} إشارة من بياناتك</span>
+        </div>
+        <div className="z-signals" style={{ marginBottom: 0 }}>
+          {(aiMood.signals || []).map((sig) => {
+            const pct = sig.max > 0 ? Math.round((sig.points / sig.max) * 100) : 0;
+            const col =
+              sig.tone === 'good' ? 'var(--z-good)' : sig.tone === 'warn' ? 'var(--z-warn)' : sig.tone === 'bad' ? 'var(--z-bad)' : 'var(--z-ink3)';
+            return (
+              <div key={sig.id} className="z-sig">
+                <div className="z-row">
+                  <span className="z-sig-label">{sig.label}</span>
+                  <span className="tabular" style={{ color: col, fontWeight: 800, fontSize: 11 }}>
+                    {sig.points} من {sig.max}
                   </span>
-                )}
-                <button className="btn btn-sm btn-primary" onClick={handleSaveDirectives} style={{ padding: '4px 10px', fontSize: 11, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Save size={12} />
-                  <span>حفظ وإلزام</span>
-                </button>
-              </div>
-            </div>
-            <textarea
-              className="kareem-directives-textarea"
-              style={{ minHeight: 70 }}
-              value={directivesText}
-              onChange={(e) => setDirectivesText(e.target.value)}
-              placeholder="اكتب للمراقب كيف يعاتبك وبأي لهجة يتكلم..."
-            />
-          </div>
-        </div>
-
-        {/* Right: Interactive Chat with Academic Supervisor */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', height: 680 }}>
-          <div className="card-header">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <MessageSquare size={16} style={{ color: 'var(--accent-secondary)' }} />
-              <span>محادثة واستشارة المراقب المباشرة</span>
-            </div>
-            <span style={{ fontSize: 11, color: 'var(--accent-primary)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-primary)', display: 'inline-block' }} />
-              <span>متصل ومتابع</span>
-            </span>
-          </div>
-
-          {/* Quick suggestions pills */}
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '6px 0', borderBottom: '1px solid var(--border-subtle)', marginBottom: 8 }}>
-            {quickQuestions.map((q, idx) => (
-              <button
-                key={idx}
-                className="btn btn-sm"
-                onClick={() => handleSendMessage(q)}
-                style={{ fontSize: 11, padding: '3px 8px', whiteSpace: 'nowrap', color: 'var(--text-muted)' }}
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-
-          <div style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '12px 4px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}>
-            {chatMessages.map((msg, idx) => (
-              <div
-                key={idx}
-                style={{
-                  alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
-                  maxWidth: '88%',
-                  background: msg.sender === 'user' ? 'var(--accent-glow)' : 'var(--bg-elevated)',
-                  border: `1px solid ${msg.sender === 'user' ? 'var(--accent-primary)' : 'var(--border-subtle)'}`,
-                  color: 'var(--text-main)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '12px 16px',
-                  fontSize: 13,
-                  lineHeight: 1.6
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 4 }}>
-                  <strong style={{ fontSize: 11, color: msg.sender === 'user' ? 'var(--accent-primary)' : 'var(--accent-secondary)' }}>
-                    {msg.sender === 'user' ? 'كريم' : 'المراقب الأكاديمي'}
-                  </strong>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{msg.time}</span>
                 </div>
-                <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
+                <div className="z-sig-val">{sig.value}</div>
+                <div className="z-track" style={{ height: 5 }}>
+                  <i style={{ width: `${pct}%`, background: col }} />
+                </div>
+                <div className="z-sig-detail">{sig.detail}</div>
               </div>
-            ))}
-            {isSending && (
-              <div style={{
-                alignSelf: 'flex-start',
-                background: 'var(--bg-elevated)',
-                borderRadius: 'var(--radius-md)',
-                padding: '10px 14px',
-                fontSize: 12,
-                color: 'var(--text-muted)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8
-              }}>
-                <RefreshCw size={12} className="animate-spin" />
-                <span>المراقب يكتب رده وتوجيهاته لك...</span>
-              </div>
-            )}
-          </div>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendMessage();
-            }}
-            style={{ display: 'flex', gap: 8, marginTop: 12 }}
-          >
-            <input
-              type="text"
-              className="input-field"
-              style={{ margin: 0 }}
-              placeholder="اكتب سؤالك، شعورك، أو أي مادة مقلقة هنا..."
-              value={inputMsg}
-              onChange={(e) => setInputMsg(e.target.value)}
-              disabled={isSending}
-            />
-            <button type="submit" className="btn btn-primary" disabled={isSending || !inputMsg.trim()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Send size={13} />
-              <span>إرسال</span>
-            </button>
-          </form>
+            );
+          })}
+          {!(aiMood.signals || []).length && <p className="z-sig-detail">لسه بيحسب الإشارات…</p>}
         </div>
+      </div>
+
+      {/* كلام المراقب */}
+      {aiMood.speech && (
+        <div className="z-card">
+          <div className="z-head">
+            <b>كلام المراقب</b>
+            <button className="z-link" onClick={() => onSpeak(aiMood.speech)}>استمع</button>
+          </div>
+          <p className="z-hero-sub" style={{ margin: 0 }}>{aiMood.speech}</p>
+        </div>
+      )}
+
+      {/* التقرير الشامل */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>التقرير الشامل</b>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <button className="z-link" onClick={() => setShowReport(!showReport)}>
+              {showReport ? 'اقفل ▲' : 'اقرأ كامل ▼'}
+            </button>
+            <button className="z-link" onClick={() => onSpeak(auditReport || aiMood.speech)}>صوت</button>
+          </div>
+        </div>
+        <div style={{ fontSize: 12.5, lineHeight: 1.85, color: 'var(--z-ink2)', whiteSpace: 'pre-wrap', maxHeight: showReport ? 460 : 96, overflowY: 'auto' }}>
+          {auditReport || 'لسه مفيش تقرير محفوظ. اضغط «حدّث التقرير» فوق والمراقب هيحلّل بياناتك ويطلع تقرير بالتفاصيل.'}
+        </div>
+      </div>
+
+      {/* تعليمات كريم */}
+      <div className="z-card">
+        <div className="z-head">
+          <b>تعليماتك للمراقب</b>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {directivesSaved && (
+              <span style={{ fontSize: 10.5, color: 'var(--z-good)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 3 }}>
+                <CheckCircle2 size={11} /> ملزمة
+              </span>
+            )}
+            <button className="z-btn" style={{ flex: '0 0 auto', padding: '5px 11px', fontSize: 11.5 }} onClick={handleSaveDirectives}>
+              <Save size={12} />
+              <span>حفظ وإلزام</span>
+            </button>
+          </div>
+        </div>
+        <textarea
+          className="kareem-directives-textarea"
+          style={{ width: '100%', minHeight: 66, fontSize: 12, borderRadius: 10, padding: 10, border: '1px solid var(--z-line)' }}
+          value={directivesText}
+          onChange={(e) => setDirectivesText(e.target.value)}
+          placeholder="اكتب للمراقب كيف يعاتبك وبأي لهجة يتكلم..."
+        />
+      </div>
+
+      {/* المحادثة */}
+      <div className="z-card" style={{ display: 'flex', flexDirection: 'column' }}>
+        <div className="z-head">
+          <b>محادثة المراقب</b>
+          <span style={{ color: 'var(--z-brand)', fontWeight: 700 }}>متصل</span>
+        </div>
+
+        <div className="z-seg" style={{ overflowX: 'auto', marginBottom: 10 }}>
+          {quickQuestions.map((q, idx) => (
+            <button key={idx} className="z-seg-btn" style={{ flex: '0 0 auto', whiteSpace: 'nowrap', fontSize: 10.5 }} onClick={() => handleSendMessage(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 9, maxHeight: 380, overflowY: 'auto', padding: '2px 0' }}>
+          {chatMessages.map((msg, idx) => (
+            <div
+              key={idx}
+              style={{
+                alignSelf: msg.sender === 'user' ? 'flex-end' : 'flex-start',
+                maxWidth: '90%',
+                background: msg.sender === 'user' ? 'var(--z-brand-soft)' : 'var(--z-card2)',
+                border: `1px solid ${msg.sender === 'user' ? 'color-mix(in srgb, var(--z-brand) 35%, transparent)' : 'var(--z-line)'}`,
+                borderRadius: 12,
+                padding: '9px 12px',
+                fontSize: 12,
+                lineHeight: 1.7,
+                color: 'var(--z-ink)'
+              }}
+            >
+              <div className="z-row" style={{ marginBottom: 3 }}>
+                <strong style={{ fontSize: 10, color: msg.sender === 'user' ? 'var(--z-brand)' : 'var(--z-info)' }}>
+                  {msg.sender === 'user' ? 'كريم' : 'المراقب'}
+                </strong>
+                <span style={{ fontSize: 9, color: 'var(--z-ink3)' }}>{msg.time}</span>
+              </div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{msg.text}</div>
+            </div>
+          ))}
+          {isSending && (
+            <div style={{ alignSelf: 'flex-start', background: 'var(--z-card2)', borderRadius: 12, padding: '8px 12px', fontSize: 11, color: 'var(--z-ink3)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <RefreshCw size={11} className="animate-spin" />
+              <span>المراقب بيكتب…</span>
+            </div>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSendMessage();
+          }}
+          style={{ display: 'flex', gap: 7, marginTop: 10 }}
+        >
+          <input
+            type="text"
+            className="input-field"
+            style={{ margin: 0, flex: 1, fontSize: 12 }}
+            placeholder="اكتب سؤالك أو أي مادة مقلقة..."
+            value={inputMsg}
+            onChange={(e) => setInputMsg(e.target.value)}
+            disabled={isSending}
+          />
+          <button type="submit" className="z-btn" disabled={isSending || !inputMsg.trim()} style={{ flex: '0 0 auto', padding: '9px 13px' }}>
+            <Send size={13} />
+          </button>
+        </form>
       </div>
     </section>
   );
