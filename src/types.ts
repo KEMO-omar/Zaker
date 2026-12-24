@@ -21,6 +21,8 @@ export interface Session {
   tsEnd?: number;
   date?: string;
   entries?: SessionEntry[];
+  taskId?: string;
+  updatedAt?: number;
 }
 
 export interface Exemption {
@@ -56,7 +58,9 @@ export interface WeeklyTask {
   originalDayId?: string;
   contextInfo?: string;
   lectureId?: string;
+  partId?: string;
   overlay?: TaskOverlay;
+  updatedAt?: number;
 }
 
 export interface ArchivedWeek {
@@ -146,11 +150,14 @@ export interface ExamRecord {
   subjName?: string;
   teacher: string;
   topic: string;
-  score: number;
-  total: number;
-  pct: number;
+  score?: number;
+  total?: number;
+  pct?: number;
+  /** 'pending' = امتحان اتسجل قبل ما الدرجة تطلع. مش بيدخل في أي متوسط. */
+  status?: 'graded' | 'pending';
   examType: string;
   date: string;
+  updatedAt?: number;
   notes?: string;
   certificateUrl?: string;
   certificateImage?: string;

@@ -115,12 +115,21 @@ const DAY_NAMES_AR: Record<string, string> = {
   backlog: 'المتراكم'
 };
 
-export function getExamPct(exam: Pick<ExamRecord, 'score' | 'total' | 'pct'>): number {
-  if (typeof exam.pct === 'number' && !Number.isNaN(exam.pct) && exam.total > 0) {
-    // Recompute if score/total changed without updating pct
-    return Math.round((exam.score / exam.total) * 100);
-  }
-  return exam.total > 0 ? Math.round((exam.score / exam.total) * 100) : 0;
+/** امتحان اتسجل ولسه الدرجة ما نزلتش. */
+export function isPendingExam(exam: Pick<ExamRecord, 'status' | 'score' | 'total'>): boolean {
+  if (exam.status === 'pending') return true;
+  if (exam.status === 'graded') return false;
+  // بيانات قديمة: أي امتحان من غير درجة كلية صحيحة يعتبر لسه ما اترصدش
+  return !(Number(exam.total) > 0) || exam.score === undefined || exam.score === null;
+}
+
+/** نسبة الامتحان — أو null لو الدرجة لسه ما اترصدتش (مش صفر). */
+export function getExamPct(exam: Pick<ExamRecord, 'score' | 'total' | 'pct' | 'status'>): number | null {
+  if (isPendingExam(exam)) return null;
+  const total = Number(exam.total) || 0;
+  const score = Number(exam.score) || 0;
+  if (total <= 0) return null;
+  return Math.round((score / total) * 100);
 }
 
 export function formatDurationSince(hours: number | null): string {
@@ -292,7 +301,7 @@ export function computeLiveStudySnapshot(input: LiveStudyInput): LiveStudySnapsh
   // 5. Per-subject exams analysis & chronological trend
   const subjectExams: SubjectExamAnalysis[] = subjects.map((s) => {
     const subjExamsList = exams
-      .filter((e) => e.subjId === s.id)
+      .filter((e) => e.subjId === s.id && !isPendingExam(e))
       .slice()
       .sort((a, b) => new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime());
 
@@ -355,12 +364,16 @@ export function computeLiveStudySnapshot(input: LiveStudyInput): LiveStudySnapsh
     };
   });
 
-  const examsWithPcts = exams.map((e) => ({ exam: e, pct: getExamPct(e) }));
+  const gradedExams = exams.filter((e) => !isPendingExam(e));
+  const examsWithPcts = gradedExams
+    .map((e) => ({ exam: e, pct: getExamPct(e) }))
+    .filter((x): x is { exam: ExamRecord; pct: number } => x.pct !== null);
   const examsAvgPct = examsWithPcts.length > 0
     ? Math.round(examsWithPcts.reduce((sum, x) => sum + x.pct, 0) / examsWithPcts.length)
     : 0;
   const examsAbove95 = examsWithPcts.filter((x) => x.pct >= 95).length;
   const examsBelow95 = examsWithPcts.filter((x) => x.pct < 95).map((x) => x.exam);
+  const pendingExams = exams.filter((e) => isPendingExam(e));
 
   // Identify priority subject dynamically (weighting low study hours + pending lectures + low exam average)
   const sortedByNeed = [...subjectStudies].sort((a, b) => {

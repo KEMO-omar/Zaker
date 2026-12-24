@@ -1,3 +1,4 @@
+import { getExamPct, isPendingExam } from '../services/reportEngine';
 import React from 'react';
 import { Subject, Session, Exemption, ExamRecord, WeeklyTask, Lecture, ArchivedWeek } from '../types';
 import { Visualizer } from '../components/Visualizer';
@@ -191,7 +192,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const wastedPct = elapsedAwakeMins > 0 ? Math.min(Math.round((wastedMins / elapsedAwakeMins) * 100), 100) : 0;
 
   // Exam averages
-  const examPcts = exams.map((e) => e.pct || Math.round((e.score / e.total) * 100));
+  const examPcts = exams
+    .filter((e) => !isPendingExam(e))
+    .map((e) => getExamPct(e))
+    .filter((p): p is number => p !== null);
+  const pendingExamsCount = exams.filter((e) => isPendingExam(e)).length;
   const avgExamPct = examPcts.length > 0 ? Math.round(examPcts.reduce((a, b) => a + b, 0) / examPcts.length) : 0;
 
   // Productivity Score

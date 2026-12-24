@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { getExamPct, isPendingExam } from './services/reportEngine';
 import {
   Subject,
   Session,
@@ -1353,11 +1354,14 @@ export const App: React.FC = () => {
 
   // Add Exam
   const handleSaveExam = async (examData: Omit<ExamRecord, 'id' | 'pct'>) => {
-    const pct = examData.total > 0 ? Math.round((examData.score / examData.total) * 100) : 0;
+    const isPending = examData.status === 'pending' || !(Number(examData.total) > 0);
+    const pct = isPending ? undefined : Math.round(((Number(examData.score) || 0) / Number(examData.total)) * 100);
     const newExam: ExamRecord = {
       ...examData,
+      status: isPending ? 'pending' : 'graded',
       id: `exam_${Date.now()}`,
-      pct
+      pct,
+      updatedAt: Date.now()
     };
 
     const currentExams = examsRef.current;
@@ -1369,7 +1373,7 @@ export const App: React.FC = () => {
       action: 'add',
       entityType: 'exam',
       summary: `تسجيل امتحان: ${newExam.topic}`,
-      details: `${newExam.score}/${newExam.total} (${pct}%)`
+      details: isPending ? 'الدرجة لسه ما نزلتش (لم تُرصد)' : `${newExam.score}/${newExam.total} (${pct}%)`
     });
 
     // Sync IMMEDIATELY to server & Firebase BEFORE running AI reaction
@@ -1398,15 +1402,22 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateExam = async (updatedExam: ExamRecord) => {
-    const updated = examsRef.current.map((e) => (e.id === updatedExam.id ? updatedExam : e));
+    const isPending = updatedExam.status === 'pending' || !(Number(updatedExam.total) > 0);
+    const normalizedExam: ExamRecord = {
+      ...updatedExam,
+      status: isPending ? 'pending' : 'graded',
+      pct: isPending ? undefined : Math.round(((Number(updatedExam.score) || 0) / Number(updatedExam.total)) * 100),
+      updatedAt: Date.now()
+    };
+    const updated = examsRef.current.map((e) => (e.id === normalizedExam.id ? normalizedExam : e));
     examsRef.current = updated;
     setExams(updated);
     safeSaveExamsLocalStorage(updated);
     const nextLog = appendChangelog({
       action: 'edit',
       entityType: 'exam',
-      summary: `تعديل امتحان: ${updatedExam.topic}`,
-      details: `${updatedExam.score}/${updatedExam.total}`
+      summary: `تعديل امتحان: ${normalizedExam.topic}`,
+      details: isPending ? 'لسه ما اترصدتش' : `${normalizedExam.score}/${normalizedExam.total}`
     });
     const syncOk = await triggerAutoSync({ exams: updated, changelog: nextLog });
     showToast(syncOk ? '✅ تم حفظ تعديلات الامتحان والشهادة في القاعدة!' : '⚠️ تم التعديل محلياً — اضغط مزامنة');
@@ -2200,7 +2211,7 @@ export const App: React.FC = () => {
         }}
         undoneLecturesCount={lectures.filter((l) => !l.isDone).length}
         backlogTasksCount={weeklyTasks.filter((t) => !completedTaskIds.has(t.id) && !completedTaskIds.has(String(t.id))).length}
-        lowExamsCount={exams.filter((e) => (e.pct || Math.round((e.score / e.total) * 100)) < 95).length}
+        lowExamsCount={exams.filter((e) => !isPendingExam(e) && (getExamPct(e) ?? 0) < 95).length}
         prioritySubjId={computeLiveStudySnapshot(getLiveStudyInput()).prioritySubjectId}
         prioritySubjName={computeLiveStudySnapshot(getLiveStudyInput()).prioritySubjectName}
       />

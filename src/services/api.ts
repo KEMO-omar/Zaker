@@ -1,5 +1,6 @@
 import { Subject, Session, Exemption, WeeklyTask, Lecture, ExamRecord, OfficialExam, ChangelogEntry } from '../types';
 import { toLocalYmd } from '../utils/scheduleEngine';
+import { dbFetchDbData, dbSaveDbData, readCache, writeCache, isPending, markPending, getSyncState } from './db';
 import {
   LiveStudyInput,
   computeLiveStudySnapshot,
@@ -131,11 +132,7 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
 }
 
 export function hasPendingOfflineSync(): boolean {
-  try {
-    return localStorage.getItem('kareem_pending_offline_sync') === '1';
-  } catch {
-    return false;
-  }
+  return isPending();
 }
 
 function updatePendingOfflineSyncFlag(pending: boolean): void {
@@ -150,61 +147,16 @@ function updatePendingOfflineSyncFlag(pending: boolean): void {
 }
 
 export function getCachedDbData(): any {
-  try {
-    const local = localStorage.getItem('kareem_db_cache');
-    if (local) return JSON.parse(local);
-  } catch {}
-  return null;
+  return readCache();
 }
 
-// 1. Fetch DB Data (Offline-first safe: flushes queued offline edits before remote fetch when back online)
+export function getCloudSyncState() {
+  return getSyncState();
+}
+
+// 1. Fetch DB Data — عبر طبقة المزامنة الآمنة (قراءة لكل مفتاح + دمج)
 export async function fetchDbData(): Promise<any> {
-  const cached = getCachedDbData();
-
-  if (isBrowserOffline()) {
-    return cached;
-  }
-
-  // If changes were saved offline earlier, push them first so older server data does not overwrite local edits
-  if (hasPendingOfflineSync() && cached) {
-    const flushed = await saveDbData(cached);
-    if (flushed) {
-      return cached;
-    }
-  }
-
-  // Try server endpoint first
-  try {
-    const res = await fetchWithTimeout('/api/db/sync', {}, 4500);
-    if (res.ok) {
-      const json = await res.json();
-      if (json && json.data) {
-        safeCacheDbData(json.data);
-        updatePendingOfflineSyncFlag(false);
-        return json.data;
-      }
-    }
-  } catch (err) {
-    // Continue to direct Firebase RTDB
-  }
-
-  // Direct client-side Firebase RTDB fallback (for GitHub Pages and static preview)
-  try {
-    const res = await fetchWithTimeout(`${FIREBASE_RTDB_URL}.json`, {}, 5000);
-    if (res.ok) {
-      const fbData = await res.json();
-      if (fbData) {
-        const sanitized = sanitizeFirebaseData(fbData);
-        safeCacheDbData(sanitized);
-        updatePendingOfflineSyncFlag(false);
-        return sanitized;
-      }
-    }
-  } catch (err) {
-    // Continue to local storage
-  }
-
-  return cached;
+  return dbFetchDbData();
 }
 
 // 2. Save DB Data (Always saves locally immediately; marks pending sync if offline or unreachable)
@@ -223,70 +175,7 @@ export async function saveDbData(data: {
   customAiInstructions?: string;
   displayTimeMode?: string;
 }): Promise<boolean> {
-  // Always update local cache safely first
-  safeCacheDbData(data);
-
-  if (isBrowserOffline()) {
-    updatePendingOfflineSyncFlag(true);
-    return false;
-  }
-
-  let ok = false;
-
-  // 1. Try primary server endpoint (server persists locally & syncs cleanly to Firebase RTDB)
-  try {
-    const res = await fetchWithTimeout(
-      '/api/db/sync',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data, clientTimestamp: Date.now() })
-      },
-      5000
-    );
-    if (res.ok) {
-      updatePendingOfflineSyncFlag(false);
-      return true;
-    }
-  } catch (err) {}
-
-  // 2. Direct client-side Firebase fallback (used on static GitHub Pages / when server is unavailable)
-  try {
-    const examsObj: any = {};
-    toArray(data.exams).forEach((e: any) => { if (e && e.id) examsObj[e.id] = e; });
-
-    const sessionsObj: any = {};
-    toArray(data.sessions).forEach((s: any) => {
-      const k = s.fbKey || s.id || (s.tsStart ? `ts_${s.tsStart}` : null);
-      if (k) sessionsObj[k] = s;
-    });
-
-    const exemptionsObj: any = {};
-    toArray(data.exemptions).forEach((x: any) => {
-      const k = x.fbKey || x.id || (x.timestamp ? `exm_${x.timestamp}` : null);
-      if (k) exemptionsObj[k] = x;
-    });
-
-    const results = await Promise.allSettled([
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/exams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(examsObj) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/weeklyTasks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.weeklyTasks)) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/completedTaskIds.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.completedTaskIds)) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/lectures.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.lectures)) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/sessions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sessionsObj) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/exemptions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(exemptionsObj) }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/subjects.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.subjects)) }, 6000),
-      ...(data.archivedWeeks ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/archivedWeeks.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.archivedWeeks)) }, 6000)] : []),
-      ...(data.activeWeekStartKey ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/activeWeekStartKey.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.activeWeekStartKey) }, 6000)] : []),
-      ...(data.officialExams !== undefined ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/officialExams.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.officialExams)) }, 6000)] : []),
-      ...(data.changelog !== undefined ? [fetchWithTimeout(`${FIREBASE_RTDB_URL}/changelog.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toArray(data.changelog).slice(0, 400)) }, 6000)] : []),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/customAiInstructions.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data.customAiInstructions || '') }, 6000),
-      fetchWithTimeout(`${FIREBASE_RTDB_URL}/lastUpdated.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Date.now()) }, 6000)
-    ]);
-    if (results.some(r => r.status === 'fulfilled' && r.value.ok)) ok = true;
-  } catch (err) {}
-
-  updatePendingOfflineSyncFlag(!ok);
-  return ok;
+  return dbSaveDbData(data as Record<string, any>);
 }
 
 function formatLocalStamp(d: Date = new Date()): string {

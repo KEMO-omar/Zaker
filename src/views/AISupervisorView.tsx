@@ -1,3 +1,4 @@
+import { getExamPct, isPendingExam } from '../services/reportEngine';
 import React, { useState } from 'react';
 import { Subject, Session, ExamRecord, OfficialExam, WeeklyTask, Lecture } from '../types';
 import { callAiChat } from '../services/api';
@@ -132,7 +133,8 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
       wastedMins,
       subjTimes,
       aiMood,
-      examsCount: exams.length,
+      examsCount: exams.filter((e) => !isPendingExam(e)).length,
+      pendingExamsCount: exams.filter((e) => isPendingExam(e)).length,
       tasksCount: weeklyTasks.length,
       completedCount: completedTaskIds.size,
       exams: exams.map((e) => ({
@@ -142,7 +144,7 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
         topic: e.topic,
         score: e.score,
         total: e.total,
-        pct: e.pct || Math.round((e.score / e.total) * 100),
+        pct: getExamPct(e),
         date: e.date,
         notes: e.notes
       })),

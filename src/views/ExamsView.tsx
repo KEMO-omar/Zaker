@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Subject, ExamRecord, OfficialExam } from '../types';
 import { diffDaysYmd, formatYmdShort, toLocalYmd } from '../utils/scheduleEngine';
+import { getExamPct, isPendingExam } from '../services/reportEngine';
 import { CertificateViewerModal } from '../components/Modals';
 import {
   Award,
@@ -55,8 +56,12 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
   const todayYmd = toLocalYmd();
   const sortedOfficialExams = useMemo(
-    () => [...officialExams].sort((a, b) => a.date.localeCompare(b.date)),
-    [officialExams]
+    () => [...officialExams].filter((oe) => oe.date >= todayYmd).sort((a, b) => a.date.localeCompare(b.date)),
+    [officialExams, todayYmd]
+  );
+  const pastOfficialExams = useMemo(
+    () => [...officialExams].filter((oe) => oe.date < todayYmd).sort((a, b) => b.date.localeCompare(a.date)),
+    [officialExams, todayYmd]
   );
 
   const certExams = exams.filter((e) => Boolean(e.certificateImage || e.certificateUrl || e.certificateTitle));
@@ -73,11 +78,13 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     return true;
   });
 
-  const totalExams = exams.length;
-  const examPcts = exams.map((e) => e.pct || Math.round((e.score / e.total) * 100));
+  const pendingExams = exams.filter((e) => isPendingExam(e));
+  const gradedExams = exams.filter((e) => !isPendingExam(e));
+  const totalExams = gradedExams.length;
+  const examPcts = gradedExams.map((e) => getExamPct(e)).filter((p): p is number => p !== null);
   const overallAvg = examPcts.length > 0 ? Math.round(examPcts.reduce((a, b) => a + b, 0) / examPcts.length) : 0;
-  const highScoringExams = exams.filter((e) => (e.pct || Math.round((e.score / e.total) * 100)) >= 95).length;
-  const lowScoringExams = totalExams - highScoringExams;
+  const highScoringExams = examPcts.filter((p) => p >= 95).length;
+  const lowScoringExams = examPcts.length - highScoringExams;
 
   return (
     <section className="view-panel active">
@@ -529,8 +536,9 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           </div>
         ) : (
           filteredExams.map((exam) => {
-            const pct = exam.pct || Math.round((exam.score / exam.total) * 100);
-            const isTargetMet = pct >= 95;
+            const pct = getExamPct(exam);
+            const isPending = pct === null;
+            const isTargetMet = !isPending && pct >= 95;
             const subj = subjects.find((s) => s.id === exam.subjId);
             const hasCert = Boolean(exam.certificateImage || exam.certificateUrl || exam.certificateTitle);
 
@@ -539,7 +547,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                 key={exam.id}
                 className="log-item"
                 style={{
-                  borderLeft: `4px solid ${isTargetMet ? 'var(--success)' : 'var(--danger)'}`,
+                  borderLeft: `4px solid ${isPending ? 'var(--accent-primary)' : isTargetMet ? 'var(--success)' : 'var(--danger)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -554,18 +562,18 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       width: 52,
                       height: 52,
                       borderRadius: 'var(--radius-sm)',
-                      background: isTargetMet ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 83, 80, 0.12)',
+                      background: isPending ? 'rgba(56, 189, 248, 0.12)' : isTargetMet ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 83, 80, 0.12)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center'
                     }}
                   >
-                    <span className="tabular" style={{ fontSize: 16, fontWeight: 800, color: isTargetMet ? 'var(--success)' : 'var(--danger)' }}>
-                      {pct}%
+                    <span className="tabular" style={{ fontSize: isPending ? 12 : 16, fontWeight: 800, color: isPending ? 'var(--accent-primary)' : isTargetMet ? 'var(--success)' : 'var(--danger)' }}>
+                      {isPending ? '—' : `${pct}%`}
                     </span>
-                    <span style={{ fontSize: 10, color: isTargetMet ? 'var(--success)' : 'var(--danger)', fontWeight: 700 }}>
-                      {isTargetMet ? 'أوائل' : 'نقص'}
+                    <span style={{ fontSize: 9.5, color: isPending ? 'var(--accent-primary)' : isTargetMet ? 'var(--success)' : 'var(--danger)', fontWeight: 700, textAlign: 'center', lineHeight: 1.2 }}>
+                      {isPending ? 'لم تُرصد' : isTargetMet ? 'أوائل' : 'نقص'}
                     </span>
                   </div>
 
@@ -619,12 +627,27 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                   <div style={{ textAlign: 'left' }}>
-                    <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: isTargetMet ? 'var(--success)' : 'var(--danger)' }}>
-                      {exam.score} / {exam.total}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                      الفاقد: {(exam.total - exam.score).toFixed(1)} درجة
-                    </div>
+                    {isPending ? (
+                      <>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-primary)' }}>الدرجة لسه ما نزلتش</div>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => onOpenEditExam(exam)}
+                          style={{ marginTop: 6, padding: '5px 10px', fontSize: 11, fontWeight: 700 }}
+                        >
+                          رصد الدرجة
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: isTargetMet ? 'var(--success)' : 'var(--danger)' }}>
+                          {exam.score} / {exam.total}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          الفاقد: {((exam.total || 0) - (exam.score || 0)).toFixed(1)} درجة
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {hasCert && (

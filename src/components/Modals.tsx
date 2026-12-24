@@ -243,6 +243,7 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
   const [examType, setExamType] = useState('امتحان شامل');
   const [date, setDate] = useState(getTodayLocalDate);
   const [notes, setNotes] = useState('');
+  const [isPending, setIsPending] = useState(false);
 
   // Certificate fields
   const [hasCert, setHasCert] = useState(false);
@@ -264,6 +265,7 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
       setExamType('امتحان شامل');
       setDate(getTodayLocalDate());
       setNotes('');
+      setIsPending(false);
       setHasCert(false);
       setCertificateTitle('');
       setCertificateUrl('');
@@ -317,13 +319,15 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
       setFormError('من فضلك اكتب موضوع أو اسم الامتحان.');
       return;
     }
-    if (score === '' || total === '' || Number.isNaN(numScore) || Number.isNaN(numTotal) || numTotal <= 0) {
-      setFormError('تأكد من إدخال الدرجة المحققة والدرجة الكلية بشكل صحيح.');
-      return;
-    }
-    if (numScore < 0) {
-      setFormError('الدرجة المحققة لا يمكن أن تكون أقل من صفر.');
-      return;
+    if (!isPending) {
+      if (score === '' || total === '' || Number.isNaN(numScore) || Number.isNaN(numTotal) || numTotal <= 0) {
+        setFormError('تأكد من إدخال الدرجة المحققة والدرجة الكلية بشكل صحيح، أو اختر «لسه ماخدتش الدرجة».');
+        return;
+      }
+      if (numScore < 0) {
+        setFormError('الدرجة المحققة لا يمكن أن تكون أقل من صفر.');
+        return;
+      }
     }
 
     setFormError('');
@@ -335,8 +339,9 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
         subjId,
         teacher: teacher.trim() || 'أستاذ المادة',
         topic: cleanTopic,
-        score: numScore,
-        total: numTotal,
+        score: isPending ? undefined : numScore,
+        total: isPending ? undefined : numTotal,
+        status: isPending ? 'pending' : 'graded',
         examType,
         date: date || getTodayLocalDate(),
         notes: notes.trim(),
@@ -352,9 +357,9 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
     }
   };
 
-  const calculatedPct = score !== '' && total !== '' && Number(total) > 0
+  const calculatedPct = !isPending && score !== '' && total !== '' && Number(total) > 0
     ? Math.round((Number(score) / Number(total)) * 100)
-    : 0;
+    : null;
 
   return (
     <div className="modal-overlay show" onClick={() => { if (!isSaving) onClose(); }}>
@@ -418,6 +423,30 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
             />
           </div>
 
+          <div style={{
+            marginTop: 4,
+            marginBottom: 12,
+            padding: '10px 12px',
+            borderRadius: 'var(--radius-sm)',
+            border: `1px solid ${isPending ? 'rgba(56,189,248,0.45)' : 'var(--border-subtle)'}`,
+            background: isPending ? 'rgba(56,189,248,0.10)' : 'var(--bg-elevated)'
+          }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', margin: 0 }}>
+              <input
+                type="checkbox"
+                checked={isPending}
+                onChange={(e) => setIsPending(e.target.checked)}
+                style={{ width: 18, height: 18, marginTop: 2, accentColor: 'var(--accent-primary)' }}
+              />
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)', lineHeight: 1.6 }}>
+                لسه ماخدتش الدرجة
+                <span style={{ display: 'block', fontSize: 11.5, fontWeight: 500, color: 'var(--text-muted)' }}>
+                  سجّل الامتحان دلوقتي عشان ميتنسيش، وارجع اكتب الدرجة لما تطلع. مش هيتحسب في المتوسط ولا في قاعدة الـ 95%.
+                </span>
+              </span>
+            </label>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, alignItems: 'center' }}>
             <div>
               <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>الدرجة المحققة:</label>
@@ -428,7 +457,9 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
                 className="input-field tabular"
                 value={score}
                 onChange={(e) => setScore(e.target.value === '' ? '' : Number(e.target.value))}
-                required
+                disabled={isPending}
+                style={isPending ? { opacity: 0.45 } : undefined}
+                required={!isPending}
               />
             </div>
             <div>
@@ -440,7 +471,9 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
                 className="input-field tabular"
                 value={total}
                 onChange={(e) => setTotal(e.target.value === '' ? '' : Number(e.target.value))}
-                required
+                disabled={isPending}
+                style={isPending ? { opacity: 0.45 } : undefined}
+                required={!isPending}
               />
             </div>
             <div>
@@ -449,14 +482,14 @@ export const ExamModal: React.FC<ExamModalProps> = ({ isOpen, onClose, subjects,
                 className="input-field tabular"
                 style={{
                   fontWeight: 800,
-                  color: calculatedPct >= 95 ? 'var(--success)' : 'var(--danger)',
+                  color: calculatedPct === null ? 'var(--text-muted)' : calculatedPct >= 95 ? 'var(--success)' : 'var(--danger)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   background: 'var(--bg-primary)'
                 }}
               >
-                {calculatedPct}% {calculatedPct >= 95 ? 'أوائل' : 'نقص'}
+                {calculatedPct === null ? 'لم تُرصد' : `${calculatedPct}% ${calculatedPct >= 95 ? 'أوائل' : 'نقص'}`}
               </div>
             </div>
           </div>
