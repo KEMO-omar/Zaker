@@ -153,6 +153,7 @@ export const App: React.FC = () => {
     }
   });
   const [dbLoaded, setDbLoaded] = useState<boolean>(false);
+  const dbLoadedRef = useRef<boolean>(false);
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [exams, setExams] = useState<ExamRecord[]>([]);
   const [officialExams, setOfficialExams] = useState<OfficialExam[]>(() => {
@@ -527,6 +528,7 @@ export const App: React.FC = () => {
         }
       }
 
+      dbLoadedRef.current = true;
       setDbLoaded(true);
 
       // Check active running session from Firebase / LocalStorage
@@ -682,16 +684,22 @@ export const App: React.FC = () => {
   // Trigger Sync with Server (always reads latest refs so rapid updates never clobber each other!)
   const triggerAutoSync = useCallback(async (overrides?: any) => {
     setIsSyncing(true);
+    // قبل ما الداتا تتقرا من السحابة، منبعتش كوليكشنات ممكن تكون لسه فاضية محلياً —
+    // عشان مفيش حفظ يمسح حاجة موجودة في السحابة.
+    const safe = (key: string, value: any) =>
+      overrides?.[key] !== undefined || dbLoadedRef.current || (Array.isArray(value) && value.length > 0)
+        ? { [key]: value }
+        : {};
     const dataToSave = {
-      sessions: overrides?.sessions ?? sessionsRef.current,
-      exemptions: overrides?.exemptions ?? exemptionsRef.current,
-      weeklyTasks: overrides?.weeklyTasks ?? weeklyTasksRef.current,
+      ...safe('sessions', sessionsRef.current),
+      ...safe('exemptions', exemptionsRef.current),
+      ...safe('weeklyTasks', weeklyTasksRef.current),
       completedTaskIds: overrides?.completedTaskIds ?? Array.from(completedTaskIdsRef.current),
-      archivedWeeks: overrides?.archivedWeeks ?? archivedWeeksRef.current,
+      ...safe('archivedWeeks', archivedWeeksRef.current),
       activeWeekStartKey: overrides?.activeWeekStartKey ?? activeWeekStartKeyRef.current,
-      lectures: overrides?.lectures ?? lecturesRef.current,
-      exams: overrides?.exams ?? examsRef.current,
-      officialExams: overrides?.officialExams ?? officialExamsRef.current,
+      ...safe('lectures', lecturesRef.current),
+      ...safe('exams', examsRef.current),
+      ...safe('officialExams', officialExamsRef.current),
       changelog: overrides?.changelog ?? changelogRef.current,
       subjects: overrides?.subjects ?? subjects,
       customAiInstructions: overrides?.customAiInstructions ?? customAiInstructions

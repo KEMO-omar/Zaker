@@ -332,16 +332,34 @@ export async function dbSaveDbData(data: Record<string, any>): Promise<boolean> 
       }).catch(() => new Response(null, { status: 0 }))
     );
 
-  if (present.has('exams')) put('exams', examsObj);
-  if (present.has('sessions')) put('sessions', sessionsObj);
-  if (present.has('exemptions')) put('exemptions', exemptionsObj);
-  if (present.has('weeklyTasks')) put('weeklyTasks', toArrayValue(payload.weeklyTasks));
+  // حماية الكوليكشنات: ممنوع نكتب كوليكشن فاضي على السحابة إلا لو السحابة نفسها
+  // فاضية. من غير الحماية دي، أي حفظ بيحصل قبل ما الداتا تتقرا (أو بـ ref لسه فاضي)
+  // بيكتب {} وFirebase بيمسح المفتاح كله — ده اللي ضيّع exemptions.
+  const cloudCounts: Record<string, number> = {};
+  if (cloud.ok) {
+    ['sessions', 'exemptions', 'weeklyTasks', 'lectures', 'officialExams', 'archivedWeeks', 'exams', 'subjects'].forEach((col) => {
+      cloudCounts[col] = toArrayValue((cloud.data as any)?.[col]).length;
+    });
+  }
+  const cloudIsEmpty = (col: string) => cloud.ok && cloudCounts[col] === 0;
+  const putCollection = (col: string, value: any) => {
+    if (toArrayValue(value).length === 0 && !cloudIsEmpty(col)) {
+      console.warn(`[sync] مش هكتب «${col}» فاضية — السحابة فيها ${cloudCounts[col] ?? '؟'} عنصر، مش هخاطر بمسحهم.`);
+      return;
+    }
+    put(col, value);
+  };
+
+  if (present.has('exams')) putCollection('exams', examsObj);
+  if (present.has('sessions')) putCollection('sessions', sessionsObj);
+  if (present.has('exemptions')) putCollection('exemptions', exemptionsObj);
+  if (present.has('weeklyTasks')) putCollection('weeklyTasks', toArrayValue(payload.weeklyTasks));
   if (present.has('completedTaskIds')) put('completedTaskIds', toArrayValue(payload.completedTaskIds));
-  if (present.has('lectures')) put('lectures', toArrayValue(payload.lectures));
-  if (present.has('archivedWeeks')) put('archivedWeeks', toArrayValue(payload.archivedWeeks));
-  if (present.has('officialExams')) put('officialExams', toArrayValue(payload.officialExams));
+  if (present.has('lectures')) putCollection('lectures', toArrayValue(payload.lectures));
+  if (present.has('archivedWeeks')) putCollection('archivedWeeks', toArrayValue(payload.archivedWeeks));
+  if (present.has('officialExams')) putCollection('officialExams', toArrayValue(payload.officialExams));
   if (present.has('changelog')) put('changelog', toArrayValue(payload.changelog).slice(0, 400));
-  if (present.has('subjects')) put('subjects', toArrayValue(payload.subjects));
+  if (present.has('subjects')) putCollection('subjects', toArrayValue(payload.subjects));
   put('deletedItems', payload.deletedItems || {});
   put('customAiInstructions', payload.customAiInstructions || '');
   if (payload.activeWeekStartKey) put('activeWeekStartKey', payload.activeWeekStartKey);
