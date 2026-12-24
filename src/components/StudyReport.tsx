@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Copy, RefreshCw, Volume2, Check } from 'lucide-react';
 import { computeLiveStudySnapshot, LiveStudyInput } from '../services/reportEngine';
+import { toDisplayText } from '../utils/reportText';
 
 interface StudyReportProps {
   input: LiveStudyInput;
@@ -198,7 +199,9 @@ export const StudyReport: React.FC<StudyReportProps> = ({ input, text, isRefresh
           marginTop: 10
         }}
       >
-        {text || 'لسه مفيش تقرير محفوظ. اضغط «حدّث التقرير» فوق والمراقب هيحلّل بياناتك ويطلع تقرير بالتفاصيل.'}
+        {text
+          ? toDisplayText(text)
+          : 'لسه مفيش تقرير محفوظ. اضغط «حدّث التقرير» فوق والمراقب هيحلّل بياناتك ويطلع تقرير بالتفاصيل.'}
       </div>
 
       <div className="z-cta" style={{ marginTop: 10 }}>

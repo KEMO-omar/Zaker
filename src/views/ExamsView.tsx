@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { ZBarChart } from '../components/ZChart';
+import { toDisplayText } from '../utils/reportText';
 import { Subject, ExamRecord, OfficialExam } from '../types';
 import { diffDaysYmd, formatYmdShort, toLocalYmd } from '../utils/scheduleEngine';
 import { getExamPct, isPendingExam } from '../services/reportEngine';
@@ -195,7 +196,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </button>
           </div>
           <div style={{ fontSize: 12, lineHeight: 1.85, color: 'var(--z-ink2)', whiteSpace: 'pre-wrap' }}>
-            {showAudit ? auditDiagnostic : `${auditDiagnostic.slice(0, 160).trim()}…`}
+            {showAudit ? toDisplayText(auditDiagnostic) : `${toDisplayText(auditDiagnostic).slice(0, 160).trim()}…`}
           </div>
         </div>
       )}

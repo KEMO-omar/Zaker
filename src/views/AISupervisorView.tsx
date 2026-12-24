@@ -1,6 +1,7 @@
 import { getExamPct, isPendingExam } from '../services/reportEngine';
 import React, { useMemo, useState } from 'react';
 import { StudyReport } from '../components/StudyReport';
+import { toDisplayText } from '../utils/reportText';
 import { Subject, Session, ExamRecord, OfficialExam, WeeklyTask, Lecture } from '../types';
 import { callAiChat } from '../services/api';
 import {
@@ -272,7 +273,7 @@ export const AISupervisorView: React.FC<AISupervisorViewProps> = ({
             <b>كلام المراقب</b>
             <button className="z-link" onClick={() => onSpeak(aiMood.speech)}>استمع</button>
           </div>
-          <p className="z-hero-sub" style={{ margin: 0 }}>{aiMood.speech}</p>
+          <p className="z-hero-sub" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{toDisplayText(aiMood.speech)}</p>
         </div>
       )}
 
