@@ -98,6 +98,7 @@ import {
 } from './components/Modals';
 
 import { DashboardView } from './views/DashboardView';
+import { useColorMode } from './hooks/useColorMode';
 import { AISupervisorView } from './views/AISupervisorView';
 import { WeeklyView } from './views/WeeklyView';
 import { LecturesView } from './views/LecturesView';
@@ -118,6 +119,7 @@ export const App: React.FC = () => {
     return 'dashView';
   });
   const [theme, setTheme] = useState<ThemeType>('default');
+  const { mode: colorMode, toggle: toggleColorMode } = useColorMode();
   const [vizMode, setVizMode] = useState<'spiral' | 'gauge' | 'bars'>('spiral');
 
   // Core Data with instant LocalStorage caching
@@ -1808,6 +1810,8 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         hasPendingSync={hasPendingSync}
         isInstalled={isInstalled}
+        colorMode={colorMode}
+        onToggleColorMode={toggleColorMode}
       />
 
       <main className="container">
@@ -1899,6 +1903,7 @@ export const App: React.FC = () => {
             completedTaskIds={completedTaskIds}
             lectures={lectures}
             archivedWeeks={archivedWeeks}
+            officialExams={officialExams}
             customAiInstructions={customAiInstructions}
             onSaveCustomInstructions={handleSaveCustomInstructions}
             onStartFocus={(subjId) => {
