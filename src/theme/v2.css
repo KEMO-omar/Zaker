@@ -642,3 +642,32 @@ html[data-mode] .modal-title { color: var(--z-ink); font-size: 14.5px; font-weig
 
 .z-seg.wrap { flex-wrap: wrap; }
 .z-seg.wrap .z-seg-btn { flex: 0 0 auto; white-space: nowrap; padding: 6px 11px; font-size: 11px; }
+
+/* ---------------- التنقّل على الموبايل ----------------
+   قبل كده كان شريط أفقي بيتزحلق، والتاب النشط كان بيتقطع عند حافة الشاشة
+   واسمه ما بيتقريش كامل. هنا بقى شبكة عمودين: كل تاب اسمه ظاهر بالكامل. */
+@media (max-width: 560px) {
+  html[data-mode] .view-nav {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+    padding: 8px 0 10px;
+  }
+  html[data-mode] .tab-btn {
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: start;
+    align-items: flex-start;
+    line-height: 1.35;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  html[data-mode] .tab-btn span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  html[data-mode] .tab-btn svg { flex: 0 0 auto; margin-top: 1px; }
+}
