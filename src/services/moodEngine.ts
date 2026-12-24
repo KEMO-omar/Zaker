@@ -1,5 +1,6 @@
 import { Session, ExamRecord, WeeklyTask, Lecture, Subject } from '../types';
 import { getExamPct, isPendingExam } from './reportEngine';
+import { computeStudyStreakStats, computeBacklogHoursSummary } from '../utils/scheduleEngine';
 
 /**
  * محرّك مزاج المراقب — حساب كامل من إشارات حقيقية.
@@ -85,29 +86,21 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
     else if (ts >= startOfPrevWeek) prevWeekMins += m;
   });
 
-  // ---------- السلسلة: أيام متتالية فيها مذاكرة (بما فيهم النهاردة لو فيه دقايق) ----------
-  let streak = 0;
-  const hasToday = todayMins > 0;
-  for (let i = hasToday ? 0 : 1; i < 400; i++) {
-    const d = new Date(startOfToday - i * DAY);
-    if (activeDays.has(dayKey(d.getTime()))) streak += 1;
-    else break;
-  }
+  // ---------- السلسلة: نفس المصدر اللي كل الشاشات بتقرأ منه ----------
+  const streakStats = computeStudyStreakStats(sessions || []);
+  const streak = streakStats.currentStreakDays;
 
   // ---------- الالتزام بخطة النهاردة ----------
   const todayTasks = (weeklyTasks || []).filter((t) => t.dayId === todayId);
   const todayDone = todayTasks.filter((t) => isDone(t.id)).length;
   const todayOpen = todayTasks.length - todayDone;
 
-  // ---------- المتراكمات: محاضرات ناقصة + مهام أيام فاتت لسه مفتوحة ----------
-  const pendingLectures = (lectures || []).filter((l) => !l.isDone).length;
-  const dayOrder = (id: string) => {
-    const i = WEEK_DAYS.indexOf(id as any);
-    return i < 0 ? -1 : i;
-  };
-  const overdueTasks = (weeklyTasks || []).filter(
-    (t) => t.dayId !== 'backlog' && dayOrder(t.dayId) >= 0 && dayOrder(t.dayId) < diffToSaturday && !isDone(t.id)
-  ).length;
+  // ---------- المتراكمات: نفس مصدر كارت الضغط في اللوحة ----------
+  const backlogSummary = computeBacklogHoursSummary(lectures || [], weeklyTasks || [], done);
+  const pendingLectures = backlogSummary.pendingLecturesCount;
+  const pendingPlatform = backlogSummary.pendingPlatformLecturesCount;
+  const pendingCenter = backlogSummary.pendingCenterLecturesCount;
+  const openTasks = (weeklyTasks || []).filter((t) => !isDone(t.id)).length;
 
   // ---------- الامتحانات ----------
   const graded = (exams || []).filter((e) => !isPendingExam(e) && getExamPct(e) !== null);
@@ -153,8 +146,11 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
   signals.push({
     id: 'streak',
     label: 'الانتظام',
-    value: streak === 0 ? 'مفيش سلسلة' : `${streak} يوم متتالي`,
-    detail: streak === 0 ? 'مفيش يوم مذاكرة متصل' : streak >= 7 ? 'أسبوع كامل بلا انقطاع' : `أطول من ${streak - 1} يوم، والهدف 7`,
+    value: streak === 0 ? 'مفيش سلسلة' : `سلسلة ${streak} يوم مذاكرة`,
+    detail:
+      streak === 0
+        ? 'مفيش يومين مذاكرة ورا بعض'
+        : `أطول سلسلة عندك ${streakStats.longestStreakDays} يوم · الهدف أسبوع كامل`,
     points: Math.round(streakRatio * 14),
     max: 14,
     tone: toneOf(streakRatio)
@@ -197,18 +193,16 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
   });
 
   // 6) ضغط المتراكمات — 12
-  const pressure = pendingLectures + overdueTasks;
+  const pressure = pendingLectures + openTasks;
   const pressureRatio = clamp01(1 - pressure / 40);
   signals.push({
     id: 'backlog',
     label: 'ضغط المتراكمات',
-    value: `${pendingLectures} محاضرة + ${overdueTasks} مهمة فايتة`,
+    value: `${pendingLectures} محاضرة ناقصة + ${openTasks} مهمة مفتوحة`,
     detail:
       pressure === 0
         ? 'مفيش متراكمات'
-        : pressure > 40
-          ? 'المتراكم أكبر من اللي تقدر تقفله بسهولة'
-          : `كل متراكمة بتقربك من سقف الـ40`,
+        : `${pendingPlatform} منصة و${pendingCenter} سنتر ناقصين، و${openTasks} مهمة لسه مفتوحة في جدول الأسبوع`,
     points: Math.round(pressureRatio * 12),
     max: 12,
     tone: pressure === 0 ? 'good' : toneOf(pressureRatio)
@@ -269,7 +263,7 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
   }
   if (streak > 1) speechParts.push(`سلسلتك ${streak} يوم ورا بعض.`);
   if (avgExam !== null) speechParts.push(`متوسط امتحاناتك ${Math.round(avgExam)}%.`);
-  if (pressure > 0) speechParts.push(`وفاضل ${pendingLectures} محاضرة و${overdueTasks} مهمة فايتة.`);
+  if (pressure > 0) speechParts.push(`وفاضل ${pendingLectures} محاضرة ناقصة و${openTasks} مهمة لسه مفتوحة في الجدول.`);
   if (weekDelta !== 0 && prevWeekMins > 0) {
     speechParts.push(
       weekDelta > 0

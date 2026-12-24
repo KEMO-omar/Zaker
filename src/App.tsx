@@ -98,6 +98,7 @@ import {
 } from './components/Modals';
 
 import { DashboardView } from './views/DashboardView';
+import { HarvestView } from './views/HarvestView';
 import { computeSupervisorMood, SupervisorMood } from './services/moodEngine';
 import { useColorMode } from './hooks/useColorMode';
 import { AISupervisorView } from './views/AISupervisorView';
@@ -116,6 +117,7 @@ export const App: React.FC = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('view') === 'stats') return 'quickStatsView';
+      if (params.get('view') === 'harvest') return 'harvestView';
     } catch {}
     return 'dashView';
   });
@@ -2098,6 +2100,19 @@ export const App: React.FC = () => {
             }}
           />
         )}
+        {/* VIEW 11: ثمرة المجهود — تقارير الفترات الحقيقية */}
+        {currentTab === 'harvestView' && (
+          <HarvestView
+            sessions={sessions}
+            subjects={subjects}
+            exams={exams}
+            weeklyTasks={weeklyTasks}
+            completedTaskIds={completedTaskIds}
+            lectures={lectures}
+            changelog={changelog}
+          />
+        )}
+
         {/* VIEW 10: READ-ONLY QUICK STATS SCREEN (?view=stats) */}
         {currentTab === 'quickStatsView' && (
           <QuickStatsView

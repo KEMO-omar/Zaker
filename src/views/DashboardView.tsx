@@ -3,7 +3,7 @@ import React from 'react';
 import { Subject, Session, Exemption, ExamRecord, WeeklyTask, Lecture, ArchivedWeek, OfficialExam } from '../types';
 import { Visualizer } from '../components/Visualizer';
 import { PastWeeksAnalytics } from '../components/PastWeeksAnalytics';
-import { computeBacklogHoursSummary } from '../utils/scheduleEngine';
+import { computeBacklogHoursSummary, computeStudyStreakStats } from '../utils/scheduleEngine';
 import {
   Clock,
   Calendar,
@@ -255,6 +255,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setTimeout(() => setSaveStatus(null), 3000);
   };
 
+  const streakStats = React.useMemo(() => computeStudyStreakStats(sessions), [sessions]);
+
   const backlogSummary = React.useMemo(
     () => computeBacklogHoursSummary(lectures, weeklyTasks, completedTaskIds),
     [lectures, weeklyTasks, completedTaskIds]
@@ -423,6 +425,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      <div className="z-chips">
+        <span>
+          سلسلة <b className="tabular">{streakStats.currentStreakDays}</b> يوم مذاكرة
+        </span>
+        <span>
+          أطول سلسلة <b className="tabular">{streakStats.longestStreakDays}</b> يوم
+        </span>
+        <span>
+          أيام نشاط <b className="tabular">{streakStats.totalActiveDays}</b>
+        </span>
+        <span>
+          متوسط الجلسة <b className="tabular">{avgSessionMins}</b> دقيقة
+        </span>
+      </div>
+
       {/* ساعات آخر ٧ أيام */}
       <div className="z-card">
         <div className="z-head">
@@ -575,10 +592,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="z-press">
             <div className="z-press-ic"><ShieldAlert size={18} /></div>
             <div style={{ flex: 1 }}>
-              <b className="tabular">{undoneLecturesCount} محاضرة متبقية</b>
+              <b className="tabular">{undoneLecturesCount} محاضرة ناقصة</b>
               <p>
                 <b className="tabular">{undonePlatformCount}</b> منصة ({backlogSummary.lecturesTotalHours} ساعة) ·{' '}
-                <b className="tabular">{undoneCenterCount}</b> سنتر · <b className="tabular">{pendingTasksCount}</b> مهمة جدول
+                <b className="tabular">{undoneCenterCount}</b> سنتر · <b className="tabular">{pendingTasksCount}</b> مهمة مفتوحة في الجدول
                 {hwPartsText ? <> · واجب: <b className="tabular">{hwPartsText}</b></> : null}
               </p>
             </div>

@@ -10,7 +10,8 @@ import {
   History,
   Grid,
   Hourglass,
-  Gauge
+  Gauge,
+  Award
 } from 'lucide-react';
 
 interface ViewNavProps {
@@ -67,6 +68,15 @@ export const ViewNav: React.FC<ViewNavProps> = ({ currentTab, onSelectTab }) => 
       >
         <Timer size={16} />
         <span>غرفة التركيز</span>
+      </button>
+
+      <button
+        className={`tab-btn ${currentTab === 'harvestView' ? 'active' : ''}`}
+        onClick={() => onSelectTab('harvestView')}
+        title="ثمرة المجهود: ساعات ومكاسب الفترات الحقيقية"
+      >
+        <Award size={16} />
+        <span>ثمرة المجهود</span>
       </button>
 
       <button

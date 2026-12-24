@@ -483,3 +483,28 @@ html[data-mode] .kareem-directives-textarea {
 }
 .z-mood-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .z-mood-actions .z-btn { flex: 0 0 auto; padding: 8px 11px; font-size: 11.5px; }
+
+.z-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.z-chips > span {
+  font-size: 10.5px;
+  color: var(--z-ink2);
+  background: var(--z-card);
+  border: 1px solid var(--z-line);
+  border-radius: var(--z-r-pill);
+  padding: 5px 10px;
+}
+.z-chips b { color: var(--z-ink); font-weight: 800; }
+.z-seg { display: flex; gap: 5px; background: var(--z-card2); padding: 4px; border-radius: var(--z-r-pill); }
+.z-seg-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--z-ink2);
+  font-family: var(--z-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 7px 6px;
+  border-radius: var(--z-r-pill);
+  cursor: pointer;
+}
+.z-seg-btn.on { background: var(--z-brand); color: var(--z-brand-ink); font-weight: 800; }
