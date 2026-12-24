@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import '../styles.css';
+import './theme/tokens.css';
 
 // Register VitePWA Service Worker in both Dev and Production for reliable full offline mode
 if ('serviceWorker' in navigator) {
