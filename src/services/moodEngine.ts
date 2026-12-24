@@ -222,16 +222,16 @@ export function computeSupervisorMood(input: MoodInput): SupervisorMood {
     label = 'غايب عني';
     avatar = '🚨';
   } else if (score >= 88) {
-    label = 'راضي وفخور';
+    label = 'راضي عنك';
     avatar = '🦁';
   } else if (score >= 74) {
-    label = 'مطمّن بس مش مقتنع';
+    label = 'مطمّن عليك';
     avatar = '⚡';
   } else if (score >= 58) {
     label = 'متابع وقلقان';
     avatar = '👀';
   } else if (score >= 38) {
-    label = 'متضايق من الإيقاع';
+    label = 'مش عاجبه الإيقاع';
     avatar = '⚠️';
   } else {
     label = 'زعلان ومحاسبك';
