@@ -109,12 +109,19 @@ export default defineConfig({
         ]
       },
       devOptions: {
-        enabled: true,
-        type: 'module',
-        navigateFallback: 'index.html'
+        enabled: false
       }
     })
   ],
+  server: {
+    host: true,
+    port: 3000,
+    strictPort: false
+  },
+  preview: {
+    host: true,
+    port: 3000
+  },
   resolve: {
     dedupe: ['react', 'react-dom']
   },
