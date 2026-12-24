@@ -98,6 +98,7 @@ import {
 } from './components/Modals';
 
 import { DashboardView } from './views/DashboardView';
+import { computeSupervisorMood, SupervisorMood } from './services/moodEngine';
 import { useColorMode } from './hooks/useColorMode';
 import { AISupervisorView } from './views/AISupervisorView';
 import { WeeklyView } from './views/WeeklyView';
@@ -233,18 +234,13 @@ export const App: React.FC = () => {
   const sessionStartTimeRef = useRef<number | null>(null);
 
   // AI Watchdog & Mood State
-  const [aiMood, setAiMood] = useState<{
-    avatar: string;
-    label: string;
-    score: number;
-    reason: string;
-    speech: string;
-  }>({
+  const [aiMood, setAiMood] = useState<SupervisorMood>({
     avatar: '⏳',
     label: 'بيقرأ بياناتك',
     score: -1,
     reason: 'لسه بيحمّل بياناتك من السحابة',
-    speech: ''
+    speech: '',
+    signals: []
   });
   const [auditReport, setAuditReport] = useState<string>('');
   const [isAuditing, setIsAuditing] = useState<boolean>(false);
@@ -576,9 +572,18 @@ export const App: React.FC = () => {
       const ts = s.tsStart || (s.date ? new Date(s.date).getTime() : 0);
       if (ts >= startOfToday) todayMins += s.minutes || 0;
     });
-    const dynamicMood = calculateDynamicSupervisorMood(sessions, exams, todayMins);
-    setAiMood(dynamicMood);
-  }, [sessions, exams, dbLoaded]);
+    setAiMood(
+      computeSupervisorMood({
+        sessions,
+        exams,
+        weeklyTasks,
+        completedTaskIds,
+        lectures,
+        subjects,
+        nowMs: Date.now()
+      })
+    );
+  }, [sessions, exams, weeklyTasks, completedTaskIds, lectures, subjects, dbLoaded]);
 
   // Live helper returning current snapshot input
   const getLiveStudyInput = useCallback((overrides?: Partial<LiveStudyInput>): LiveStudyInput => ({
@@ -933,8 +938,17 @@ export const App: React.FC = () => {
     setAuditReport(analysis);
 
     // Dynamic supervisor mood directly calculated from real sessions, exams, and inactivity
-    const dynamicMood = calculateDynamicSupervisorMood(sessions, exams, snap.todayStudyMins);
-    setAiMood(dynamicMood);
+    setAiMood(
+      computeSupervisorMood({
+        sessions,
+        exams,
+        weeklyTasks,
+        completedTaskIds,
+        lectures,
+        subjects,
+        nowMs: Date.now()
+      })
+    );
 
     setIsAuditing(false);
   };

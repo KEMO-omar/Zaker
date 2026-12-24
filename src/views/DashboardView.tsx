@@ -56,6 +56,15 @@ interface DashboardViewProps {
     score: number;
     reason: string;
     speech: string;
+    signals?: Array<{
+      id: string;
+      label: string;
+      value: string;
+      detail: string;
+      points: number;
+      max: number;
+      tone: 'good' | 'warn' | 'bad' | 'neutral';
+    }>;
   };
   vizMode: 'spiral' | 'gauge' | 'bars';
   onVizModeChange: (mode: 'spiral' | 'gauge' | 'bars') => void;
@@ -87,6 +96,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [directivesText, setDirectivesText] = React.useState(customAiInstructions);
   const [saveStatus, setSaveStatus] = React.useState<string | null>(null);
+  const [whyOpen, setWhyOpen] = React.useState<boolean>(() => {
+    try { return localStorage.getItem('kareem_mood_why_v1') === '1'; } catch { return false; }
+  });
+  React.useEffect(() => {
+    try { localStorage.setItem('kareem_mood_why_v1', whyOpen ? '1' : '0'); } catch {}
+  }, [whyOpen]);
 
   React.useEffect(() => {
     setDirectivesText(customAiInstructions);
@@ -606,93 +621,81 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {/* المراقب الأكاديمي — بيتبني في المرحلة اللي بعدها */}
-{/* AI Supervisor Card */}
-      <div className="ai-supervisor-card" style={{ marginTop: 24 }}>
-        <div className="ai-card-top-row">
-          <div className="ai-identity-block">
-            <div className="ai-mood-badge-wrap">
-              <div className="ai-mood-avatar">
-                <Bot size={28} style={{ color: 'var(--accent-primary)' }} />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className="ai-mood-pill">
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-primary)', display: 'inline-block' }} />
-                    {aiMood.label}
-                  </span>
-                  <span className="ai-mood-score tabular">رضا المراقب: {aiMood.score}%</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>رصد حي ومتابعة</span>
-                </div>
-                <div className="ai-mood-reason">{aiMood.reason}</div>
-              </div>
+{/* المراقب — مزاج محسوب من إشارات حقيقية، و"ليه؟" بالأرقام */}
+      <div className="z-card z-mood">
+        <div className="z-row">
+          <div className="z-mood-id">
+            <span className="z-mood-av">{aiMood.score < 0 ? '\u23f3' : aiMood.avatar}</span>
+            <div>
+              <b>{aiMood.score < 0 ? 'بيقرأ بياناتك' : aiMood.label}</b>
+              <span>
+                رضا المراقب <strong className="tabular">{aiMood.score < 0 ? '—' : `${aiMood.score}%`}</strong>
+              </span>
             </div>
           </div>
-
-          <div className="ai-card-actions">
-            <button className="btn btn-sm btn-speak" onClick={onSpeakAi} title="استمع إلى صوت المراقب الأكاديمي">
-              <Volume2 size={13} />
-              <span>استمع للمراقب</span>
-            </button>
-            <button className="btn btn-sm" onClick={onOpenInterrogation} style={{ borderColor: 'var(--danger)', color: 'var(--danger)', fontWeight: 700 }}>
-              <AlertTriangle size={13} />
-              <span>مساءلة المتراكمات (منصات/سناتر)</span>
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={onTriggerAudit} style={{ fontWeight: 700 }}>
-              <Zap size={13} />
-              <span>التقرير الشامل للوقت والأداء</span>
-            </button>
-            <button className="btn btn-sm" onClick={onOpenAiSchedule} style={{ borderColor: 'rgba(56, 189, 248, 0.4)', color: 'var(--accent-secondary)', fontWeight: 700 }}>
-              <Clock size={13} />
-              <span>جدول الساعات المتبقية</span>
-            </button>
-            <button className="btn btn-sm" onClick={() => onNavigateToView('aiSupervisorView')} style={{ fontWeight: 600 }}>
-              <span>مركز التحكم</span>
-              <ArrowUpRight size={12} />
-            </button>
-          </div>
+          <button className="z-link" onClick={() => setWhyOpen(!whyOpen)}>
+            {whyOpen ? 'اقفل ليه؟ ▲' : 'ليه؟ ▼'}
+          </button>
         </div>
-
-        {/* Live Emotional Speech Box */}
-        <div className="ai-speech-bubble">
-          <div className="speech-text" style={{ fontSize: 14, lineHeight: 1.7 }}>
-            {aiMood.speech}
-          </div>
+        <div className="z-mood-bar">
+          <i style={{ width: `${Math.max(aiMood.score, 0)}%` }} />
         </div>
+        <p className="z-mood-why">{aiMood.reason}</p>
 
-        {/* HUD Summary Grid */}
-        <div className="ai-hud-grid">
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">حالة اليوم والمود</span>
-            <span className="ai-hud-val" style={{ color: 'var(--accent-primary)', fontSize: 14 }}>
-              {aiMood.score < 0 ? 'بيحمّل بياناتك…' : aiMood.label}
-            </span>
+        {whyOpen && (
+          <div className="z-signals">
+            {(aiMood.signals || []).map((sig) => {
+              const pct = sig.max > 0 ? Math.round((sig.points / sig.max) * 100) : 0;
+              const col =
+                sig.tone === 'good' ? 'var(--z-good)' : sig.tone === 'warn' ? 'var(--z-warn)' : sig.tone === 'bad' ? 'var(--z-bad)' : 'var(--z-ink3)';
+              return (
+                <div key={sig.id} className="z-sig">
+                  <div className="z-row">
+                    <span className="z-sig-label">{sig.label}</span>
+                    <span className="tabular" style={{ color: col, fontWeight: 800, fontSize: 11 }}>
+                      {sig.points} من {sig.max}
+                    </span>
+                  </div>
+                  <div className="z-sig-val">{sig.value}</div>
+                  <div className="z-track" style={{ height: 5 }}>
+                    <i style={{ width: `${pct}%`, background: col }} />
+                  </div>
+                  <div className="z-sig-detail">{sig.detail}</div>
+                </div>
+              );
+            })}
+            {!(aiMood.signals || []).length && (
+              <p className="z-sig-detail">لسه بيحسب الإشارات من بياناتك…</p>
+            )}
           </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">المادة الأحق بالبدء الآن</span>
-            <span className="ai-hud-val" style={{ color: 'var(--warning)', fontSize: 14 }}>
-              {prioritySubjName}
-            </span>
-          </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">الوقت المفقود اليوم</span>
-            <span className="ai-hud-val tabular" style={{ color: wastedMins > 180 ? 'var(--danger)' : 'var(--text-main)', fontSize: 14 }}>
-              {wastedHours}h ({wastedMins}m)
-            </span>
-          </div>
-          <div className="ai-hud-item">
-            <span className="ai-hud-label">
-              {aiMood.score < 0 ? 'الامتحانات' : `متوسط الامتحانات (${examPcts.length} امتحان مرصود${pendingExamsCount > 0 ? ` · ${pendingExamsCount} لم تُرصد` : ''})`}
-            </span>
-            <span className="ai-hud-val tabular" style={{ color: examPcts.length === 0 ? 'var(--text-muted)' : avgExamPct >= 95 ? 'var(--success)' : 'var(--danger)', fontSize: 14 }}>
-              {aiMood.score < 0
-                ? 'بيحمّل…'
-                : examPcts.length === 0
-                  ? 'لسه مفيش درجات'
-                  : `${avgExamPct}% ${avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}`}
-            </span>
-          </div>
+        )}
+
+        {aiMood.speech && <div className="z-speech">{aiMood.speech}</div>}
+
+        <div className="z-mood-actions">
+          <button className="z-btn ghost" onClick={onSpeakAi}>
+            <Volume2 size={14} />
+            <span>استمع</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenInterrogation}>
+            <AlertTriangle size={14} />
+            <span>مساءلة</span>
+          </button>
+          <button className="z-btn ghost" onClick={onTriggerAudit}>
+            <Zap size={14} />
+            <span>التقرير الشامل</span>
+          </button>
+          <button className="z-btn ghost" onClick={onOpenAiSchedule}>
+            <Clock size={14} />
+            <span>جدول الساعات</span>
+          </button>
+          <button className="z-btn ghost" onClick={() => onNavigateToView('aiSupervisorView')}>
+            <ArrowUpRight size={14} />
+            <span>مركز التحكم</span>
+          </button>
         </div>
       </div>
+
       {/* المخطط البصري */}
       <div className="z-card">
         <div className="z-head">
