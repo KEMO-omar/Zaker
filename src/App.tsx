@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { getExamPct, isPendingExam } from './services/reportEngine';
 import {
   Subject,
@@ -99,6 +99,7 @@ import {
 
 import { DashboardView } from './views/DashboardView';
 import { HarvestView } from './views/HarvestView';
+import { computeAchievements } from './services/achievements';
 import { computeSupervisorMood, SupervisorMood } from './services/moodEngine';
 import { useColorMode } from './hooks/useColorMode';
 import { AISupervisorView } from './views/AISupervisorView';
@@ -236,6 +237,7 @@ export const App: React.FC = () => {
   const sessionStartTimeRef = useRef<number | null>(null);
 
   // AI Watchdog & Mood State
+  const achievements = useMemo(() => computeAchievements(sessions, exams), [sessions, exams]);
   const [aiMood, setAiMood] = useState<SupervisorMood>({
     avatar: '⏳',
     label: 'بيقرأ بياناتك',
@@ -563,6 +565,14 @@ export const App: React.FC = () => {
     document.body.setAttribute('data-theme', theme);
     localStorage.setItem('kareem_theme', theme);
   }, [theme]);
+
+  // رابط مباشر لمركز التنبيهات (?panel=notifications)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('panel') === 'notifications') setIsNotificationCenterOpen(true);
+    } catch {}
+  }, []);
 
   // Dynamically calculate supervisor mood from real activity & inactivity streak across subjects
   useEffect(() => {
@@ -2272,6 +2282,7 @@ export const App: React.FC = () => {
 
       <NotificationCenterModal
         isOpen={isNotificationCenterOpen}
+        achievements={achievements}
         onClose={() => setIsNotificationCenterOpen(false)}
         notifications={notifications}
         prefs={notificationPrefs}
