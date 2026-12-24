@@ -202,7 +202,20 @@ export const AllTimeMatrixView: React.FC<AllTimeMatrixViewProps> = ({
     });
 
     // Generate continuous list of days from alignedStartTs to today
-    const totalDaysCount = Math.floor((todayMidnight - alignedStartTs) / ONE_DAY_MS) + 1;
+    // بنمشي بالأيام الميلادية (setDate) مش 24 ساعة، عشان تغيير التوقيت الصيفي ميزودش يوم
+    const calendarDays: Date[] = [];
+    {
+      const cursor = new Date(alignedStartTs);
+      const guard = new Date(todayMidnight);
+      let safety = 0;
+      while (cursor.getTime() <= guard.getTime() && safety < 2000) {
+        calendarDays.push(new Date(cursor.getTime()));
+        cursor.setDate(cursor.getDate() + 1);
+        safety++;
+      }
+      if (calendarDays.length === 0) calendarDays.push(new Date(alignedStartTs));
+    }
+    const totalDaysCount = calendarDays.length;
     const allDays = [];
     const arabicDays = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
     const arabicMonths = [
@@ -219,8 +232,8 @@ export const AllTimeMatrixView: React.FC<AllTimeMatrixViewProps> = ({
     let tempStreak = 0;
 
     for (let i = 0; i < totalDaysCount; i++) {
-      const cellTs = alignedStartTs + i * ONE_DAY_MS;
-      const cellDate = new Date(cellTs);
+      const cellDate = calendarDays[i];
+      const cellTs = cellDate.getTime();
       const key = `${cellDate.getFullYear()}-${String(cellDate.getMonth() + 1).padStart(2, '0')}-${String(cellDate.getDate()).padStart(2, '0')}`;
       const record = dayMap.get(key) || { mins: 0, sessions: [] };
 
