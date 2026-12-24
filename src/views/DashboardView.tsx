@@ -551,8 +551,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 12 }}>
             {subjects.map((s) => {
-              const mins = Math.round(subjTimes[s.id] || 0);
+              const totalMins = Math.round(subjTimes[s.id] || 0);
               const target = s.targetMinutes || 120;
+              // هدف المادة يومي، فبنقارن بمذاكرة النهاردة مش بالإجمالي
+              const todayMinsForSubj = sessions.reduce((sum, se) => {
+                const ts = se.tsStart || (se.date ? new Date(se.date).getTime() : 0);
+                if (ts < startOfToday) return sum;
+                if (Array.isArray(se.entries) && se.entries.length > 0) {
+                  const slice = (se.minutes || 0) / se.entries.length;
+                  return sum + se.entries.filter((en) => en.subj === s.id).length * slice;
+                }
+                return se.subjId === s.id ? sum + (se.minutes || 0) : sum;
+              }, 0);
+              const mins = Math.round(todayMinsForSubj);
               const pct = Math.min(Math.round((mins / target) * 100), 100);
               const hours = (mins / 60).toFixed(1);
               const targetHours = (target / 60).toFixed(1);
@@ -589,7 +600,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                      <strong className="tabular" style={{ color: 'var(--text-main)' }}>{hours}h</strong> من {targetHours}h ({pct}%)
+                      <strong className="tabular" style={{ color: 'var(--text-main)' }}>{hours}h</strong> النهاردة من {targetHours}h ({pct}%)
+                      <span style={{ opacity: 0.75 }}> · إجمالي {(totalMins / 60).toFixed(1)}h</span>
                     </div>
                   </div>
                   <div className="stat-progress-bar" style={{ height: 6 }}>
