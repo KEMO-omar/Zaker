@@ -247,7 +247,7 @@ export async function fetchJsonWithTimeout(url: string, timeoutMs = 6000): Promi
 /** قراءة كل مفاتيح البيانات بالتوازي — بدون النسخ الاحتياطية (توفير ~120 ميجا في كل فتحة). */
 export async function fetchCloudData(): Promise<{ data: Record<string, any>; lastUpdated: number; ok: boolean }> {
   // الامتحانات بتحمل صور شهادات (base64) فبتاخد وقت أطول — مهلة أوسع عشان متسقطش
-  const HEAVY_KEYS: Record<string, number> = { exams: 30000, lectures: 15000, changelog: 15000, archivedWeeks: 15000 };
+  const HEAVY_KEYS: Record<string, number> = { exams: 45000, lectures: 15000, changelog: 15000, archivedWeeks: 15000 };
   const results = await Promise.all(
     DATA_KEYS.map(async (key) => [
       key,

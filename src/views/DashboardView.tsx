@@ -499,7 +499,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="ai-hud-grid">
           <div className="ai-hud-item">
             <span className="ai-hud-label">حالة اليوم والمود</span>
-            <span className="ai-hud-val" style={{ color: 'var(--accent-primary)', fontSize: 14 }}>{aiMood.label}</span>
+            <span className="ai-hud-val" style={{ color: 'var(--accent-primary)', fontSize: 14 }}>
+              {aiMood.score < 0 ? 'بيحمّل بياناتك…' : aiMood.label}
+            </span>
           </div>
           <div className="ai-hud-item">
             <span className="ai-hud-label">المادة الأحق بالبدء الآن</span>
@@ -515,10 +517,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="ai-hud-item">
             <span className="ai-hud-label">
-              متوسط الامتحانات ({examPcts.length} امتحان مرصود{pendingExamsCount > 0 ? ` · ${pendingExamsCount} لم تُرصد` : ''})
+              {aiMood.score < 0 ? 'الامتحانات' : `متوسط الامتحانات (${examPcts.length} امتحان مرصود${pendingExamsCount > 0 ? ` · ${pendingExamsCount} لم تُرصد` : ''})`}
             </span>
             <span className="ai-hud-val tabular" style={{ color: examPcts.length === 0 ? 'var(--text-muted)' : avgExamPct >= 95 ? 'var(--success)' : 'var(--danger)', fontSize: 14 }}>
-              {examPcts.length === 0 ? 'لسه مفيش درجات' : `${avgExamPct}% ${avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}`}
+              {aiMood.score < 0
+                ? 'بيحمّل…'
+                : examPcts.length === 0
+                  ? 'لسه مفيش درجات'
+                  : `${avgExamPct}% ${avgExamPct >= 95 ? 'أوائل' : 'تحت الهدف'}`}
             </span>
           </div>
         </div>
