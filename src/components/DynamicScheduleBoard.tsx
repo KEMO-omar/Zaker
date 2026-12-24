@@ -315,7 +315,7 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
 
   // Extra overflow tasks in slots 10..14 (visible right beneath Poster)
   const posterOverflowTasks = useMemo(() => {
-    const list: Array<{ dayLabel: string; dayId: string; dateStr: string; slotNum: number; task: WeeklyTask }> = [];
+    const list: Array<{ dayLabel: string; dayId: string; dateStr: string; slotNum: number; task: WeeklyTask; beyondCap?: boolean }> = [];
     weekDays.forEach((wd) => {
       const slots = daySlotsMap.get(wd.id) || [];
       for (let i = 10; i < MAX_DAILY_SLOTS; i++) {
@@ -325,8 +325,26 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
         }
       }
     });
+
+    // مهام زيادة عن سعة اليوم (أكتر من ١٥) — بتتعرض هنا بدل ما تختفي من الشاشة
+    const normalized = normalizeDaySlots(viewedWeekTasks, baseWeekKey);
+    normalized.forEach((t) => {
+      if (typeof t.slotIndex === 'number' && t.slotIndex >= MAX_DAILY_SLOTS && t.dayId !== 'backlog') {
+        const wd = weekDays.find((d) => d.id === t.dayId);
+        if (!wd) return;
+        list.push({
+          dayLabel: wd.label,
+          dayId: t.dayId,
+          dateStr: t.date || wd.dateStr,
+          slotNum: t.slotIndex + 1,
+          task: t,
+          beyondCap: true
+        });
+      }
+    });
+
     return list;
-  }, [weekDays, daySlotsMap]);
+  }, [weekDays, daySlotsMap, viewedWeekTasks, baseWeekKey]);
 
   // Helper to commit changes to viewedWeekTasks while leaving other weeks + backlog untouched
   const commitTasksWithScope = (mutatedViewedTasks: WeeklyTask[], baseTasks: WeeklyTask[] = tasks) => {
@@ -1020,7 +1038,7 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
                 {completionPercentage}%
               </span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
-              <span className="tabular">{completedCount} من {totalTasksCount} مهمة منجزة</span>
+              <span className="tabular">{completedCount} من {totalTasksCount} مهمة في جدول الأسبوع ده</span>
               <span style={{ color: 'var(--text-muted)' }}>·</span>
               <span style={{ color: '#fbbf24' }}>اليوم: {getArabicDayLabel(todayDayId)}</span>
               {pendingCount > 0 && (
@@ -1247,7 +1265,7 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
               style={{ fontWeight: 700, whiteSpace: 'nowrap' }}
             >
               <LayoutGrid size={14} />
-              <span>الجدول المنسق (<span className="tabular">{totalTasksCount}</span>)</span>
+              <span>الجدول المنسق — جدول الأسبوع (<span className="tabular">{totalTasksCount}</span>)</span>
             </button>
 
             <button
@@ -1923,10 +1941,10 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
           {posterOverflowTasks.length > 0 && (
             <div style={{ padding: '14px 18px', borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
               <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--accent-primary)', marginBottom: 10 }}>
-                مهام إضافية في هذا الأسبوع (الخانات 11–15):
+                مهام إضافية في هذا الأسبوع (الخانات 11–15){posterOverflowTasks.some((o) => o.beyondCap) ? ' + زيادة عن السعة' : ''}:
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8 }}>
-                {posterOverflowTasks.map(({ dayLabel, dateStr, slotNum, task }) => {
+                {posterOverflowTasks.map(({ dayLabel, dateStr, slotNum, task, beyondCap }) => {
                   const done = isTaskDone(task.id);
                   const subjMeta = SUBJECT_SHORT_LABELS[task.subjId] || { name: task.subjId, color: '#64748b' };
                   return (
@@ -1949,7 +1967,7 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
                           {task.text}
                         </div>
                         <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                          <span style={{ color: subjMeta.color, fontWeight: 700 }}>{subjMeta.name}</span> · {dayLabel} ({formatYmdShort(dateStr)}) · خانة {slotNum}
+                          <span style={{ color: subjMeta.color, fontWeight: 700 }}>{subjMeta.name}</span> · {dayLabel} ({formatYmdShort(dateStr)}) · {beyondCap ? 'زيادة عن السعة' : `خانة ${slotNum}`}
                         </div>
                       </div>
                       <button type="button" className="btn btn-sm" onClick={() => onOpenEditTask(task)} style={{ padding: '3px 7px' }}>

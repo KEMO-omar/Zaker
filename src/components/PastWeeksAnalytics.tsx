@@ -607,7 +607,7 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
             <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>أسابيع مؤرشفة</span>
           </div>
           <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 8 }}>
-            الأسبوع الحالي: <strong className="tabular">{globalStats.doneTasks}/{globalStats.totalTasks}</strong> مهمة منجزة
+            كل المهام المسجلة (كل الأسابيع): <strong className="tabular">{globalStats.doneTasks}/{globalStats.totalTasks}</strong> مهمة منجزة
           </div>
         </div>
       </div>
