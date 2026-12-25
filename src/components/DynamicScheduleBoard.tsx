@@ -1712,8 +1712,11 @@ export const DynamicScheduleBoard: React.FC<DynamicScheduleBoardProps> = ({
             </div>
           </div>
 
-          <div style={{ position: 'relative', width: '100%', overflowX: 'auto', padding: '14px 10px', background: '#0b1012', display: 'flex', justifyContent: 'center' }}>
-            <div style={{ position: 'relative', width: '100%', maxWidth: 1240, minWidth: 920, aspectRatio: '2000 / 1414', borderRadius: 12, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.45)' }}>
+          {/* بلا flex/justify-content:center هنا: التمركز مع محتوى أوسع من الشاشة بيقص أول الجدول
+              (بداية السطور في RTL) وبيخليها مش قابلة للوصول بالسحب. marginInline:auto بيوسّط
+              الجدول لما يكون في مساحة، وبيسيبه يبدأ من أول الشاشة لما يكون أوسع منها. */}
+          <div style={{ position: 'relative', width: '100%', overflowX: 'auto', padding: '14px 10px', background: '#0b1012' }}>
+            <div style={{ position: 'relative', width: '100%', maxWidth: 1240, minWidth: 920, marginInline: 'auto', aspectRatio: '2000 / 1414', borderRadius: 12, overflow: 'hidden', boxShadow: '0 20px 40px rgba(0,0,0,0.45)' }}>
               <img
                 src="./weekly_schedule_template.png"
                 alt="جدول الأسبوع"
