@@ -62,7 +62,9 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // صفحة تثبيت التطبيق وملفات الـAPK لازم توصل من السيرفر زي ما هي،
+        // مش تتقدّم من الـservice worker كأنها التطبيق نفسه.
+        navigateFallbackDenylist: [/^\/api\//, /\/install(\/|\.html)?$/, /\/apk\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
