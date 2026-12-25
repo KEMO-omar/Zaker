@@ -441,7 +441,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                       {exam.certificateTitle || exam.topic}
                     </div>
                     <div className="tabular" style={{ fontSize: 9.5, color: 'var(--z-ink3)' }}>
-                      {exam.score} / {exam.total}
+                      {isPendingExam(exam) ? 'لم تُرصد' : `${exam.score} / ${exam.total}`}
                     </div>
                   </div>
                 </button>

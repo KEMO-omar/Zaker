@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Session, Subject, ExamRecord, WeeklyTask, Lecture, ArchivedWeek } from '../types';
 import { LECTURE_TRACKS, computeBacklogHoursSummary, getLectureTrack, getWeekStartSaturdayKey } from '../utils/scheduleEngine';
+import { averageExamPct, getExamPct } from '../services/reportEngine';
 import {
   ChevronRight,
   ChevronLeft,
@@ -96,9 +97,8 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
       allTimeSubjMins[subj] = (allTimeSubjMins[subj] || 0) + (s.minutes || 0);
     });
 
-    const avgExamPct = exams.length > 0
-      ? Math.round(exams.reduce((a, b) => a + (b.pct || Math.round((b.score / b.total) * 100)), 0) / exams.length)
-      : 0;
+    // الامتحانات اللي لسه من غير درجة مبتدخلش المتوسط
+    const avgExamPct = averageExamPct(exams) ?? 0;
 
     const backlogHoursSummary = computeBacklogHoursSummary(lectures, weeklyTasks, completedTaskIds);
 
@@ -234,9 +234,7 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
         peakDay,
         subjTotals,
         examsCount: weekExams.length,
-        examsAvg: weekExams.length > 0
-          ? Math.round(weekExams.reduce((a, b) => a + (b.pct || Math.round((b.score / b.total) * 100)), 0) / weekExams.length)
-          : null
+        examsAvg: averageExamPct(weekExams)
       });
     }
 
@@ -336,8 +334,8 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
       const ts = e.date ? new Date(e.date).getTime() : 0;
       if (ts > 0) {
         const entry = ensureMonth(new Date(ts));
-        const pct = e.pct ?? Math.round((e.score / Math.max(1, e.total)) * 100);
-        entry.examScores.push(pct);
+        const pct = getExamPct(e);
+        if (pct !== null) entry.examScores.push(pct);
       }
     });
 
@@ -476,9 +474,10 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
   // Medical School Admission Readiness Score (0 - 100)
   const medicalIndex = useMemo(() => {
     let examScore = 70;
-    if (exams.length > 0) {
-      const avg = exams.reduce((a, b) => a + (b.pct || Math.round((b.score / b.total) * 100)), 0) / exams.length;
-      examScore = Math.min(Math.round((avg / 95) * 100), 100);
+    // نفس القاعدة: أي امتحان من غير درجة بيتجاهل، ولو مفيش ولا درجة بنسيب الافتراضي 70
+    const gradedAvg = averageExamPct(exams);
+    if (gradedAvg !== null) {
+      examScore = Math.min(Math.round((gradedAvg / 95) * 100), 100);
     }
 
     const curWeekMins = weeksData[0]?.totalMinutes || 0;
@@ -1174,7 +1173,7 @@ export const PastWeeksAnalytics: React.FC<PastWeeksAnalyticsProps> = ({
           <div style={{ marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
             {activeWeek.examsCount > 0 ? (
               <span style={{ color: '#10b981', fontWeight: 700 }}>
-                🏆 تم اجتياز {activeWeek.examsCount} امتحانات بمتوسط {activeWeek.examsAvg}%
+                🏆 تم اجتياز {activeWeek.examsCount} امتحانات{activeWeek.examsAvg !== null ? ` بمتوسط ${activeWeek.examsAvg}%` : ' (الدرجات لسه ما نزلتش)'}
               </span>
             ) : (
               <span>لا توجد امتحانات مسجلة في هذا الأسبوع</span>

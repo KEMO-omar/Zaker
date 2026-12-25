@@ -133,6 +133,29 @@ export function getExamPct(exam: Pick<ExamRecord, 'score' | 'total' | 'pct' | 's
   return Math.round((score / total) * 100);
 }
 
+/** متوسط درجات الامتحانات المرصودة بس — الامتحان اللي لسه من غير درجة بيتجاهل خالص.
+ *  بيرجع null لو مفيش ولا امتحان مرصود، عشان الشاشة تعرض «—» بدل ما تقسم على صفر. */
+export function averageExamPct(exams: Array<Pick<ExamRecord, 'score' | 'total' | 'pct' | 'status'>>): number | null {
+  const pcts = exams
+    .map((e) => getExamPct(e))
+    .filter((p): p is number => p !== null && Number.isFinite(p));
+  if (pcts.length === 0) return null;
+  const avg = Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length);
+  return Number.isFinite(avg) ? avg : null;
+}
+
+/** نسبة آمنة: مقام صفر أو قيمة مش رقم بترجع null بدل NaN/Infinity. */
+export function safePct(part: number, whole: number): number | null {
+  if (!Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0) return null;
+  const v = Math.round((part / whole) * 100);
+  return Number.isFinite(v) ? v : null;
+}
+
+/** عرض نسبة: «—» لو الرقم مش متاح. */
+export function formatPct(p: number | null | undefined): string {
+  return p === null || p === undefined || !Number.isFinite(p) ? '—' : `${p}%`;
+}
+
 export function formatDurationSince(hours: number | null): string {
   if (hours === null) return 'لم تُسجل أي جلسة مذاكرة بعد';
   if (hours < 1) return 'أقل من ساعة (نشط الآن)';

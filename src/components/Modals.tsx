@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Subject, ExamRecord, WeeklyTask, Lecture, LecturePart, LectureSubPart, OfficialExam } from '../types';
 import { compressImageFile } from '../services/imageUtils';
+import { formatPct, getExamPct, isPendingExam } from '../services/reportEngine';
 import {
   LECTURE_TRACKS,
   getLectureTrack,
@@ -161,7 +162,7 @@ export const CertificateViewerModal: React.FC<CertificateViewerModalProps> = ({ 
           </p>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, background: 'rgba(16, 185, 129, 0.12)', padding: '4px 14px', borderRadius: 20 }}>
             <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--success)' }}>
-              الدرجة المحققة: {exam.score} من {exam.total} ({exam.pct || Math.round((exam.score / exam.total) * 100)}%)
+              الدرجة المحققة: {isPendingExam(exam) ? 'لسه ما اترصدتش' : `${exam.score} من ${exam.total} (${formatPct(getExamPct(exam))})`}
             </span>
           </div>
         </div>
@@ -992,7 +993,9 @@ export const ExamReactionModal: React.FC<ExamReactionModalProps> = ({
   onSpeak
 }) => {
   if (!isOpen || !exam) return null;
-  const isHigh = exam.pct >= 95;
+  const examPct = getExamPct(exam);
+  const examPending = isPendingExam(exam);
+  const isHigh = examPct !== null && examPct >= 95;
 
   return (
     <div className="modal-overlay show" onClick={onClose}>
@@ -1013,7 +1016,13 @@ export const ExamReactionModal: React.FC<ExamReactionModalProps> = ({
             {isHigh ? 'تقييم مشرف لأوائل الجمهورية!' : 'وقفة محاسبة فورية من المراقب الأكاديمي'}
           </h3>
           <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
-            الدرجة: <strong className="tabular" style={{ color: 'var(--text-main)', fontSize: 16 }}>{exam.score} / {exam.total}</strong> ({exam.pct}%)
+            {examPending ? (
+              <span>الامتحان اتسجل قبل ما الدرجة تطلع — مش هيتحسب في أي متوسط لحد ما تترصد.</span>
+            ) : (
+              <>
+                الدرجة: <strong className="tabular" style={{ color: 'var(--text-main)', fontSize: 16 }}>{exam.score} / {exam.total}</strong> ({formatPct(examPct)})
+              </>
+            )}
           </div>
         </div>
 
